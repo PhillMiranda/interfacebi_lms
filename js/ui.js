@@ -1,0 +1,71 @@
+// Utilitários de interface: escape, ícones, avisos, janela e formatação.
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const ICONES = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  fechar: '<path d="M6 6l12 12M18 6L6 18"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  lua: '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>',
+  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  arquivo: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
+  url: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
+  pagina: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>',
+  pasta: '<path d="M3 6h6l2 2h10v11H3z"/>',
+  livro: '<path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M4 17a3 3 0 0 1 3-3h11"/>',
+  tarefa: '<path d="M9 4h6v3H9z"/><path d="M15 5h3v16H6V5h3M9 13l2 2 4-4"/>',
+  questionario: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.5V14M12 17.5v.01"/>',
+  forum: '<path d="M17 8h3v10l-3-2H9v-3"/><path d="M4 4h11v9H8l-4 3z"/>',
+  escolha: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  h5p: '<path d="M12 3l9 5v8l-9 5-9-5V8z"/><path d="M12 8v8M8 10l4-2 4 2"/>',
+  rotulo: '<path d="M4 7h16M4 12h10M4 17h13"/>'
+};
+export const icone = (nome, tamanho) =>
+  `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"${tamanho ? ` style="width:${tamanho}px;height:${tamanho}px"` : ''}>${ICONES[nome] || ''}</svg>`;
+
+// Nomes e cores de finalidade iguais aos do Moodle
+export const TIPOS = {
+  arquivo: ['Arquivo', 'conteudo'], url: ['URL', 'conteudo'], video: ['Vídeo', 'conteudo'], pagina: ['Página', 'conteudo'],
+  pasta: ['Pasta', 'conteudo'], livro: ['Livro', 'conteudo'], rotulo: ['Área de texto e mídia', 'conteudo'],
+  tarefa: ['Tarefa', 'avaliacao'], questionario: ['Questionário', 'avaliacao'], forum: ['Fórum', 'colaboracao'],
+  escolha: ['Escolha', 'comunicacao'], h5p: ['H5P', 'interativa']
+};
+export const iconeAtividade = (tipo, tamanho = 40) =>
+  `<span class="icone-ativ" style="background:var(--ativ-${TIPOS[tipo]?.[1] || 'conteudo'});width:${tamanho}px;height:${tamanho}px">${icone(tipo, Math.round(tamanho * 0.55))}</span>`;
+
+let temporizador;
+export function avisar(mensagem) {
+  const el = document.getElementById('toast');
+  el.textContent = mensagem;
+  el.classList.add('visivel');
+  clearTimeout(temporizador);
+  temporizador = setTimeout(() => el.classList.remove('visivel'), 2600);
+}
+
+export function abrirJanela(titulo, html) {
+  const alvo = document.getElementById('janela');
+  alvo.innerHTML = `<div class="fundo-janela" data-fechar="1"><div class="janela" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+    <header><h2 style="margin:0">${esc(titulo)}</h2><button class="botao-icone" data-fechar="1" aria-label="Fechar">${icone('fechar')}</button></header>${html}</div></div>`;
+  alvo.querySelector('.janela button')?.focus();
+}
+export function fecharJanela() { document.getElementById('janela').innerHTML = ''; }
+
+export const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const data = (d) => d ? new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+export const dataHora = (d) => d ? new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+export const estrelas = (n) => `<span class="estrelas" aria-label="${Number(n).toFixed(1)} de 5">${'★'.repeat(Math.round(n))}${'☆'.repeat(5 - Math.round(n))}</span>`;
+export const iniciais = (nome) => String(nome || '?').split(' ').filter(Boolean).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+
+// Detecta o provedor do vídeo pela URL e devolve a URL de incorporação
+export function incorporarVideo(url) {
+  if (!url) return null;
+  let m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{6,})/);
+  if (m) return `https://www.youtube-nocookie.com/embed/${m[1]}`;
+  m = url.match(/vimeo\.com\/(\d+)/);
+  if (m) return `https://player.vimeo.com/video/${m[1]}`;
+  m = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
+  if (m) return `https://drive.google.com/file/d/${m[1]}/preview`;
+  return null;
+}

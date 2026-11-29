@@ -1,0 +1,51 @@
+# LMS InterfaceBI
+
+Ambiente de aprendizagem multi-instituição, com a experiência do Moodle 4 (Painel, Meus cursos, curso em tópicos ou blocos, atividades com conclusão) e visual moderno, responsivo e com tema claro/escuro.
+
+**Stack:** HTML, CSS e JavaScript puro (ES modules, sem build) · Supabase (Postgres, Auth, RLS, Storage) · Vercel.
+
+## Estrutura
+
+```
+index.html            casca da aplicação (rotas por hash)
+css/estilo.css        estilos globais (variáveis em português)
+js/app.js             inicialização, topo, tema e rotas
+js/supabase.js        conexão (schema lms), instituição e sessão
+js/telas.js           vitrine, curso público, entrar/cadastro, painel, meus cursos, sala, atividade
+js/ui.js              utilitários de interface
+api/config.js         entrega a configuração pública a partir das variáveis da Vercel
+supabase/migrations/  schema lms, políticas e dados de demonstração
+```
+
+## Variáveis de ambiente (Vercel)
+
+| Variável | Valor |
+| --- | --- |
+| `SUPABASE_URL` | URL do projeto Supabase |
+| `SUPABASE_ANON_KEY` | chave publishable (pública; o acesso é protegido por RLS) |
+| `LMS_INSTITUICAO_PADRAO` | id da instituição usada quando o domínio não tem instituição própria |
+
+Nenhuma chave fica no código. Segredos de pagamento ficam no Supabase Vault e só Edge Functions os leem.
+
+## Banco de dados
+
+- Schema próprio `lms` no projeto compartilhado. Em **Settings › API › Exposed schemas**, inclua `lms`.
+- O cadastro envia `app: 'lms'` nos metadados do Auth. Assim, os gatilhos de outros sistemas do projeto (como a exigência de CPF) ignoram o cadastro, e o gatilho `lms.novo_usuario` cria o perfil.
+- Cada instituição é encontrada pelo domínio (`instituicoes.dominio`); sem domínio próprio, vale `LMS_INSTITUICAO_PADRAO`.
+
+## Rodar localmente
+
+```
+npm i -g vercel
+vercel dev
+```
+
+## Etapas
+
+- [x] Schema, RLS e dados de demonstração
+- [x] Vitrine, página de venda, login/cadastro, painel, meus cursos, sala (blocos/tópicos), atividades de conteúdo com conclusão
+- [ ] Painel do professor: modo de edição, adicionar atividade por URL
+- [ ] Tarefa, questionário, fórum e notas
+- [ ] Pagamento Mercado Pago no próprio app (checkout transparente + webhook)
+- [ ] Certificados e painel administrativo (identidade, vitrine, perfis de acesso)
+- [ ] Importação de cursos do Moodle (.mbz)

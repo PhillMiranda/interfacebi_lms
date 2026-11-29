@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LMS InterfaceBI</title>
+<meta name="theme-color" content="#0f6cbf">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/estilo.css">
+<script>
+  // Aplica o tema salvo antes de pintar a tela, para não piscar.
+  try { const t = localStorage.getItem('lms-tema'); if (t === 'claro' || t === 'escuro') document.documentElement.dataset.tema = t; } catch (e) {}
+</script>
+</head>
+<body>
+  <div id="topo"></div>
+  <div id="app" aria-live="polite"><div class="carregando">Carregando…</div></div>
+  <div id="janela"></div>
+  <div class="aviso-toast" id="toast" role="status"></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
