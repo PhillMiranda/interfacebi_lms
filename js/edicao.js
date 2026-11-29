@@ -1,6 +1,7 @@
 // Modo de edição do professor (padrão Moodle): tópicos, atividades, configurações do curso e questões.
 import { sb, estado, gestor } from './supabase.js';
-import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, incorporarVideo } from './ui.js';
+import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, incorporarVideo, htmlSeguro } from './ui.js';
+import { criarEditor, enviarImagem } from './editor.js';
 
 const app = () => document.getElementById('app');
 const janela = () => document.getElementById('janela');
@@ -57,7 +58,7 @@ const DESCRICAO_TIPO = {
 // ---------------------------------------------------------------- Sala em modo de edição
 export async function salaEdicao(cursoId, recarregar) {
   const { data: curso, error } = await sb.from('cursos')
-    .select('id,nome,formato,visivel,topicos(id,titulo,resumo,ordem,visivel,atividades(id,tipo,titulo,ordem,visivel,conclusao,url,entrega_ate))')
+    .select('id,nome,formato,visivel,cor_destaque,topicos(id,titulo,resumo,ordem,visivel,imagem_path,cor,atividades(id,tipo,titulo,descricao,ordem,visivel,conclusao,url,entrega_ate))')
     .eq('id', cursoId).maybeSingle();
   if (error || !curso) { app().innerHTML = '<div class="pagina"><div class="vazio">Não foi possível abrir a edição do curso.</div></div>'; return; }
   const topicos = curso.topicos.sort((a, b) => a.ordem - b.ordem);
@@ -69,17 +70,17 @@ export async function salaEdicao(cursoId, recarregar) {
   const lapis = '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
   const lixo = '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 
-  app().innerHTML = `<div class="pagina"><div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <span>${esc(curso.nome)}</span></div>
-    <div class="cabecalho-sala"><h1 style="margin:0">${esc(curso.nome)}</h1><div class="acoes">${chaveEdicao(true)}<button class="botao secundario" data-acao="config-curso">Configurações do curso</button></div></div>
+  app().innerHTML = `<div class="pagina"${curso.cor_destaque ? ` style="--primaria:${esc(curso.cor_destaque)}"` : ''}>${barraEdicao(true)}<div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <span>${esc(curso.nome)}</span></div>
+    <h1>${esc(curso.nome)}</h1>
     ${curso.visivel ? '' : '<p class="aviso-oculto">Este curso está oculto para estudantes. Ative "Visível" nas configurações para publicar.</p>'}
     ${topicos.map((t, i) => `<section class="secao ${t.visivel ? '' : 'oculto'}"><header class="cab-edicao"><span style="flex:1">${esc(t.titulo)}${t.visivel ? '' : ' <span class="selo">Oculto para estudantes</span>'}</span>
       <span class="controles">${ctrl('editar-topico', t.id, lapis, 'Editar tópico')}${ctrl('ocultar-topico', t.id, olho(!t.visivel), t.visivel ? 'Ocultar tópico' : 'Mostrar tópico')}
       ${i > 0 ? ctrl('mover-topico', t.id, seta('subir'), 'Mover para cima', 'data-dir="-1"') : ''}${i < topicos.length - 1 ? ctrl('mover-topico', t.id, seta('descer'), 'Mover para baixo', 'data-dir="1"') : ''}${ctrl('excluir-topico', t.id, lixo, 'Excluir tópico')}</span></header>
-      ${t.resumo ? `<div class="resumo">${esc(t.resumo)}</div>` : ''}
-      <div>${t.atividades.map((a, j) => `<div class="atividade ${a.visivel ? '' : 'oculto'}">${iconeAtividade(a.tipo)}<div class="tx"><a href="#/sala/${cursoId}/${a.id}">${esc(a.titulo)}</a><small>${TIPOS[a.tipo]?.[0] || a.tipo}${a.visivel ? '' : ' · Oculto para estudantes'}</small></div>
-        <span class="controles">${a.tipo === 'questionario' ? `<a class="mini texto" href="#/sala/${cursoId}/${a.id}/questoes">Questões</a>` : ''}${ctrl('editar-ativ', a.id, lapis, 'Editar')}${ctrl('ocultar-ativ', a.id, olho(!a.visivel), a.visivel ? 'Ocultar' : 'Mostrar')}
+      ${t.resumo ? `<div class="resumo conteudo-rico">${htmlSeguro(t.resumo)}</div>` : ''}
+      <div>${t.atividades.map((a, j) => `<div class="atividade ${a.visivel ? '' : 'oculto'} ${a.tipo === 'rotulo' ? 'rotulo-ed' : ''}">${a.tipo === 'rotulo' ? `<div class="tx conteudo-rico">${htmlSeguro(a.descricao) || '<p class="nota">Área de texto vazia</p>'}</div>` : `${iconeAtividade(a.tipo)}<div class="tx"><a href="#/sala/${cursoId}/${a.id}">${esc(a.titulo)}</a><small>${TIPOS[a.tipo]?.[0] || a.tipo}${a.visivel ? '' : ' · Oculto para estudantes'}</small></div>`}
+        <span class="controles">${a.tipo === 'questionario' ? `<a class="mini texto" href="#/sala/${cursoId}/${a.id}/questoes">Questões</a>` : ''}${ctrl('editar-ativ', a.id, lapis, 'Editar')}${ctrl('duplicar-ativ', a.id, '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>', 'Duplicar')}${ctrl('ocultar-ativ', a.id, olho(!a.visivel), a.visivel ? 'Ocultar' : 'Mostrar')}
         ${j > 0 ? ctrl('mover-ativ', a.id, seta('subir'), 'Mover para cima', `data-dir="-1" data-topico="${t.id}"`) : ''}${j < t.atividades.length - 1 ? ctrl('mover-ativ', a.id, seta('descer'), 'Mover para baixo', `data-dir="1" data-topico="${t.id}"`) : ''}${ctrl('excluir-ativ', a.id, lixo, 'Excluir')}</span></div>`).join('')}</div>
-      <button class="adicionar" data-acao="nova-ativ" data-id="${t.id}">+ Adicionar uma atividade ou recurso</button></section>`).join('')}
+      <button class="adicionar" data-acao="adicionar-conteudo" data-id="${t.id}" data-ordem="${t.ordem}">+ Adicionar conteúdo</button></section>`).join('')}
     <button class="adicionar largo" data-acao="novo-topico">+ Adicionar tópico</button></div>`;
 
   const acharTopico = (id) => topicos.find((t) => t.id === id);
@@ -95,13 +96,28 @@ export async function salaEdicao(cursoId, recarregar) {
     if (!b) return;
     const { acao, id } = b.dataset;
     if (acao === 'alternar-edicao') { definirEdicao(false); recarregar(); return; }
-    if (acao === 'config-curso') { configurarCurso(cursoId, () => salaEdicao(cursoId, recarregar)); return; }
+    const voltar = () => salaEdicao(cursoId, recarregar);
+    if (acao === 'config-curso') { configurarCurso(cursoId, voltar); return; }
+    if (acao === 'aparencia-curso') { aparenciaCurso(cursoId, voltar); return; }
+    if (acao === 'avisos-curso') { avisosCurso(cursoId, voltar); return; }
+    if (acao === 'adicionar-conteudo') { adicionarConteudo(cursoId, id, Number(b.dataset.ordem), topicos, voltar); return; }
+    if (acao === 'duplicar-ativ') {
+      const { data: orig } = await sb.from('atividades').select('*').eq('id', id).single();
+      const { id: _i, criado_em: _c, ...copia } = orig;
+      const { data: nova, error: eDup } = await sb.from('atividades').insert({ ...copia, titulo: orig.titulo + ' (cópia)', ordem: orig.ordem + 1, visivel: false }).select('id').single();
+      if (eDup) { avisar('Não foi possível duplicar: ' + eDup.message); return; }
+      if (orig.tipo === 'questionario') {
+        const { data: qs } = await sb.from('questoes').select('*').eq('atividade_id', id);
+        if (qs?.length) await sb.from('questoes').insert(qs.map(({ id: _q, ...q }) => ({ ...q, atividade_id: nova.id })));
+      }
+      avisar('Atividade duplicada (oculta até você revisar)'); voltar(); return;
+    }
     if (acao === 'novo-topico') {
       const ordem = Math.max(0, ...topicos.map((t) => t.ordem)) + 1;
       if (await executar(sb.from('topicos').insert({ curso_id: cursoId, titulo: `Tópico ${ordem}`, ordem }), 'Tópico adicionado')) salaEdicao(cursoId, recarregar);
       return;
     }
-    if (acao === 'editar-topico') { editarTopico(acharTopico(id), () => salaEdicao(cursoId, recarregar)); return; }
+    if (acao === 'editar-topico') { editarTopico(cursoId, acharTopico(id), voltar); return; }
     if (acao === 'ocultar-topico') { const t = acharTopico(id); if (await executar(sb.from('topicos').update({ visivel: !t.visivel }).eq('id', id), t.visivel ? 'Tópico oculto para estudantes' : 'Tópico visível')) salaEdicao(cursoId, recarregar); return; }
     if (acao === 'mover-topico') { const i = topicos.findIndex((t) => t.id === id); await trocar('topicos', topicos[i], topicos[i + Number(b.dataset.dir)]); salaEdicao(cursoId, recarregar); return; }
     if (acao === 'excluir-topico') {
@@ -122,16 +138,50 @@ export async function salaEdicao(cursoId, recarregar) {
   };
 }
 
-function editarTopico(t, depois) {
+// Barra fixa no topo da sala para quem pode editar (como a chave "Modo de edição" do Moodle)
+export function barraEdicao(ligado) {
+  return `<div class="barra-edicao">${chaveEdicao(ligado)}${ligado ? `<span class="acoes"><button class="botao secundario mini-b" data-acao="aparencia-curso">Aparência</button><button class="botao secundario mini-b" data-acao="avisos-curso">Avisos</button><button class="botao secundario mini-b" data-acao="config-curso">Configurações</button></span>` : '<span class="nota">Ative para adicionar conteúdo e personalizar o curso.</span>'}</div>`;
+}
+
+// "Adicionar conteúdo" (Moodle 4.4+): atividade ou recurso, área de texto e mídia, ou novo tópico
+function adicionarConteudo(cursoId, topicoId, ordemTopico, topicos, depois) {
+  abrirJanela('Adicionar conteúdo', `<div class="menu-conteudo">
+    <button data-opcao="atividade">${iconeAtividade('questionario', 44)}<span><b>Atividade ou recurso</b><small>Página, vídeo, arquivo, link, questionário, tarefa, fórum</small></span></button>
+    <button data-opcao="texto">${iconeAtividade('rotulo', 44)}<span><b>Área de texto e mídia</b><small>Texto formatado, imagens e vídeos direto na página do curso</small></span></button>
+    <button data-opcao="topico">${iconeAtividade('pasta', 44)}<span><b>Tópico</b><small>Nova seção logo depois desta</small></span></button></div>`);
+  janela().onclick = async (e) => {
+    const b = e.target.closest('[data-opcao]');
+    if (!b) return;
+    if (b.dataset.opcao === 'atividade') escolherTipo(cursoId, topicoId, depois);
+    if (b.dataset.opcao === 'texto') formularioAtividade(cursoId, topicoId, 'rotulo', null, depois);
+    if (b.dataset.opcao === 'topico') {
+      // abre espaço depois deste tópico e insere o novo
+      const seguintes = topicos.filter((t) => t.ordem > ordemTopico).sort((x, y) => y.ordem - x.ordem);
+      for (const t of seguintes) await sb.from('topicos').update({ ordem: t.ordem + 1 }).eq('id', t.id);
+      fecharJanela();
+      if (await executar(sb.from('topicos').insert({ curso_id: cursoId, titulo: 'Novo tópico', ordem: ordemTopico + 1 }), 'Tópico adicionado')) depois();
+    }
+  };
+}
+
+function editarTopico(cursoId, t, depois) {
   abrirJanela('Editar tópico', `<form id="form-ed"><label class="campo">Nome<input name="titulo" required value="${esc(t.titulo)}"></label>
-    <label class="campo">Resumo<textarea name="resumo" rows="3">${esc(t.resumo || '')}</textarea></label>
+    <div class="campo">Resumo <small class="nota">aparece no topo do tópico</small><div id="ed-resumo"></div></div>
+    <div class="duas"><label class="campo">Imagem do bloco <small class="nota">formato blocos</small><input name="imagem" type="file" accept="image/*"></label>
+    <label class="campo">Cor da faixa<input name="cor" type="color" value="${esc(t.cor || '#0f6cbf')}"></label></div>
+    ${t.imagem_path ? `<label class="caixa"><input type="checkbox" name="sem_imagem"> Remover imagem atual</label>` : ''}
+    <label class="caixa"><input type="checkbox" name="usar_cor" ${t.cor ? 'checked' : ''}> Usar cor própria neste tópico</label>
     <label class="caixa"><input type="checkbox" name="visivel" ${t.visivel ? 'checked' : ''}> Visível para estudantes</label>
     <div class="acoes"><button class="botao">Salvar</button><button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
+  const editor = criarEditor(document.getElementById('ed-resumo'), t.resumo || '', { cursoId, altura: 120 });
   const f = document.getElementById('form-ed');
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const dados = { titulo: f.elements.titulo.value.trim(), resumo: f.elements.resumo.value.trim() || null, visivel: f.elements.visivel.checked };
+    const el = f.elements;
+    const dados = { titulo: el.titulo.value.trim(), resumo: editor.valor() || null, visivel: el.visivel.checked, cor: el.usar_cor.checked ? el.cor.value : null };
     if (!dados.titulo) return;
+    if (el.sem_imagem?.checked) dados.imagem_path = null;
+    if (el.imagem.files[0]) { const url = await enviarImagem(cursoId, el.imagem.files[0], 'topicos'); if (url) dados.imagem_path = url; }
     if (await executar(sb.from('topicos').update(dados).eq('id', t.id), 'Tópico salvo')) { fecharJanela(); depois(); }
   };
 }
@@ -159,7 +209,7 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
     <label class="campo">Nome<input name="titulo" required value="${esc(a.titulo)}"></label>
     ${usaUrl ? `<label class="campo">URL${tipo === 'video' ? ' do vídeo' : ''}<input name="url" type="url" required placeholder="https://" value="${esc(a.url || '')}"></label><p class="nota" id="deteccao" style="margin:-8px 0 12px"></p>` : ''}
     ${tipo === 'arquivo' ? `<label class="campo">Arquivo${a.arquivo_path ? ` <small class="nota">atual: ${esc(a.arquivo_path.split('/').pop())}</small>` : ''}<input name="arquivo" type="file" ${a.arquivo_path ? '' : 'required'}></label>` : ''}
-    <label class="campo">${textoLongo ? 'Conteúdo' : 'Descrição'}<textarea name="descricao" rows="${textoLongo ? 8 : 3}" ${textoLongo ? 'required' : ''}>${esc(a.descricao || '')}</textarea></label>
+    <div class="campo">${textoLongo ? 'Conteúdo' : 'Descrição'}<div id="ed-descricao"></div></div>
     ${prazo ? `<div class="duas"><label class="campo">Data de entrega<input name="entrega_ate" type="datetime-local" value="${paraInputData(a.entrega_ate)}"></label><label class="campo">Nota máxima<input name="nota_maxima" type="number" min="1" step="0.5" value="${a.nota_maxima ?? 10}"></label></div>` : ''}
     <div class="duas"><label class="campo">Disponível a partir de<input name="abre_em" type="datetime-local" value="${paraInputData(a.abre_em)}"></label>
     <label class="campo">Acompanhamento de conclusão<select name="conclusao">${opcoesConclusao.map(([v, l]) => `<option value="${v}" ${a.conclusao === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -167,6 +217,7 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
     <p class="erro" id="erro-ed"></p>
     <div class="acoes"><button class="botao" id="salvar-ed">${id ? 'Salvar' : 'Salvar e voltar ao curso'}</button>${!id && tipo === 'questionario' ? '<button class="botao secundario" data-questoes="1">Salvar e montar questões</button>' : ''}<button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
 
+  const editor = criarEditor(document.getElementById('ed-descricao'), a.descricao || '', { cursoId, altura: textoLongo ? 260 : 110 });
   const f = document.getElementById('form-ed');
   const det = document.getElementById('deteccao');
   const detectar = () => {
@@ -183,10 +234,11 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
     const erro = document.getElementById('erro-ed');
     const el = f.elements;
     const dados = {
-      titulo: el.titulo.value.trim(), descricao: el.descricao.value.trim() || null, visivel: el.visivel.checked,
+      titulo: el.titulo.value.trim(), descricao: editor.valor() || null, visivel: el.visivel.checked,
       conclusao: el.conclusao.value, abre_em: deInputData(el.abre_em.value)
     };
     if (!dados.titulo) { erro.textContent = 'Dê um nome à atividade.'; return; }
+    if (textoLongo && !dados.descricao) { erro.textContent = 'Escreva o conteúdo.'; return; }
     if (usaUrl) {
       dados.url = el.url.value.trim();
       const v = incorporarVideo(dados.url);
@@ -230,9 +282,8 @@ export async function configurarCurso(cursoId, depois) {
     <div class="duas"><label class="campo">Categoria<select name="categoria_id"><option value="">Sem categoria</option>${(categorias || []).map((k) => `<option value="${k.id}" ${k.id === c.categoria_id ? 'selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label>
     <label class="campo">Formato<select name="formato"><option value="blocos" ${c.formato === 'blocos' ? 'selected' : ''}>Blocos</option><option value="topicos" ${c.formato === 'topicos' ? 'selected' : ''}>Tópicos</option></select></label></div>
     <label class="campo">Resumo (aparece no card)<input name="resumo" value="${esc(c.resumo || '')}"></label>
-    <label class="campo">Sobre o curso<textarea name="descricao" rows="4">${esc(c.descricao || '')}</textarea></label>
+    <div class="campo">Sobre o curso <small class="nota">página de venda</small><div id="ed-sobre"></div></div>
     <label class="campo">O que o aluno vai aprender <small class="nota">um item por linha</small><textarea name="aprendizados" rows="4">${esc((c.aprendizados || []).join('\n'))}</textarea></label>
-    <label class="campo">Imagem do banner (URL)<input name="banner_path" type="url" placeholder="https://" value="${esc(c.banner_path || '')}"></label>
     <div class="duas"><label class="campo">Carga horária (h)<input name="carga_horaria" type="number" min="0" value="${c.carga_horaria ?? ''}"></label>
     <label class="campo">Dias de acesso <small class="nota">vazio = sem prazo</small><input name="dias_acesso" type="number" min="1" value="${c.dias_acesso ?? ''}"></label></div>
     <div class="duas"><label class="campo">Preço (R$)<input name="preco" type="number" min="0" step="0.01" value="${c.preco ?? 0}"></label>
@@ -244,6 +295,7 @@ export async function configurarCurso(cursoId, depois) {
       <label class="caixa"><input type="checkbox" name="destaque" ${c.destaque ? 'checked' : ''}> Destacar no catálogo</label></fieldset>
     <p class="erro" id="erro-ed"></p>
     <div class="acoes"><button class="botao">Salvar</button><button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
+  const editorSobre = criarEditor(document.getElementById('ed-sobre'), c.descricao || '', { cursoId, altura: 140 });
   const f = document.getElementById('form-ed');
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -251,8 +303,8 @@ export async function configurarCurso(cursoId, depois) {
     const num = (v) => v === '' ? null : Number(v);
     const dados = {
       nome: el.nome.value.trim(), categoria_id: el.categoria_id.value || null, formato: el.formato.value,
-      resumo: el.resumo.value.trim() || null, descricao: el.descricao.value.trim() || null, aprendizados: linhas(el.aprendizados.value),
-      banner_path: el.banner_path.value.trim() || null, carga_horaria: num(el.carga_horaria.value), dias_acesso: num(el.dias_acesso.value),
+      resumo: el.resumo.value.trim() || null, descricao: editorSobre.valor() || null, aprendizados: linhas(el.aprendizados.value),
+      carga_horaria: num(el.carga_horaria.value), dias_acesso: num(el.dias_acesso.value),
       preco: Number(el.preco.value) || 0, parcelas_max: Number(el.parcelas_max.value) || 1,
       visivel: el.visivel.checked, na_vitrine: el.na_vitrine.checked, destaque: el.destaque.checked
     };
@@ -390,5 +442,64 @@ function formularioQuestao(atividadeId, q, ordem, depois) {
     const req = q ? sb.from('questoes').update(dados).eq('id', q.id)
       : sb.from('questoes').insert({ ...dados, atividade_id: atividadeId, instituicao_id: estado.instituicao.id, ordem });
     if (await executar(req, 'Questão salva')) { fecharJanela(); depois(); }
+  };
+}
+
+// ---------------------------------------------------------------- Aparência do curso
+export async function aparenciaCurso(cursoId, depois) {
+  const { data: c } = await sb.from('cursos').select('id,nome,formato,banner_path,cor_destaque,boas_vindas,mostrar_progresso').eq('id', cursoId).single();
+  abrirJanela('Aparência do curso', `<form id="form-ed">
+    <div class="previa-banner" id="previa" style="${c.banner_path ? `background-image:linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.05)),url('${esc(c.banner_path)}');` : ''}--primaria:${esc(c.cor_destaque || 'var(--primaria)')}"><b>${esc(c.nome)}</b></div>
+    <div class="duas"><label class="campo">Imagem do banner <small class="nota">ideal 1600 × 400</small><input name="banner" type="file" accept="image/*"></label>
+    <label class="campo">Cor do curso<input name="cor" type="color" value="${esc(c.cor_destaque || estado.instituicao.cor_primaria || '#0f6cbf')}"></label></div>
+    ${c.banner_path ? '<label class="caixa"><input type="checkbox" name="sem_banner"> Remover banner</label>' : ''}
+    <label class="caixa"><input type="checkbox" name="usar_cor" ${c.cor_destaque ? 'checked' : ''}> Usar cor própria (senão, vale a cor da instituição)</label>
+    <div class="campo">Mensagem de boas-vindas <small class="nota">aparece no topo da sala, como um cartão</small><div id="ed-boas"></div></div>
+    <div class="duas"><label class="campo">Formato da página<select name="formato"><option value="blocos" ${c.formato === 'blocos' ? 'selected' : ''}>Blocos (cartões com progresso)</option><option value="topicos" ${c.formato === 'topicos' ? 'selected' : ''}>Tópicos (lista, como no Moodle)</option></select></label>
+    <label class="caixa" style="align-self:end"><input type="checkbox" name="mostrar_progresso" ${c.mostrar_progresso ? 'checked' : ''}> Mostrar barra de progresso</label></div>
+    <p class="erro" id="erro-ed"></p>
+    <div class="acoes"><button class="botao">Salvar aparência</button><button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
+  const editor = criarEditor(document.getElementById('ed-boas'), c.boas_vindas || '', { cursoId, altura: 180 });
+  const f = document.getElementById('form-ed');
+  const previa = document.getElementById('previa');
+  f.elements.cor.oninput = () => previa.style.setProperty('--primaria', f.elements.cor.value);
+  f.elements.banner.onchange = () => { const a = f.elements.banner.files[0]; if (a) previa.style.backgroundImage = `linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.05)),url('${URL.createObjectURL(a)}')`; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const el = f.elements;
+    const dados = { cor_destaque: el.usar_cor.checked ? el.cor.value : null, boas_vindas: editor.valor() || null, formato: el.formato.value, mostrar_progresso: el.mostrar_progresso.checked };
+    if (el.sem_banner?.checked) dados.banner_path = null;
+    if (el.banner.files[0]) { const url = await enviarImagem(cursoId, el.banner.files[0], 'banner'); if (!url) return; dados.banner_path = url; }
+    if (await executar(sb.from('cursos').update(dados).eq('id', cursoId), 'Aparência salva')) { fecharJanela(); depois(); }
+  };
+}
+
+// ---------------------------------------------------------------- Avisos do curso
+export async function avisosCurso(cursoId, depois) {
+  const { data: lista } = await sb.from('avisos').select('*').eq('curso_id', cursoId).order('inicio_em', { ascending: false });
+  const ativo = (a) => new Date(a.inicio_em) <= new Date() && (!a.fim_em || new Date(a.fim_em) > new Date());
+  const desenhar = () => abrirJanela('Avisos do curso', `<p class="nota" style="margin-top:0">Avisos aparecem em destaque no topo da sala, dentro do período definido.</p>
+    ${(lista || []).length ? lista.map((a) => `<div class="aviso-item"><span class="aviso aviso-${esc(a.estilo)}" style="margin:0;flex:1"><b>${esc(a.titulo)}</b>${a.texto ? ` — ${esc(a.texto)}` : ''}</span>
+      <span class="nota">${ativo(a) ? 'No ar' : 'Fora do período'}</span><button class="mini" data-excluir-aviso="${a.id}" aria-label="Excluir aviso">×</button></div>`).join('') : '<div class="vazio" style="padding:16px">Nenhum aviso.</div>'}
+    <form id="form-aviso" style="margin-top:16px"><h3 style="margin:0 0 10px;font-size:16px">Novo aviso</h3>
+      <label class="campo">Título<input name="titulo" required placeholder="Ex.: Atenção"></label>
+      <label class="campo">Texto<input name="texto" placeholder="Ex.: Simulado no sábado, das 13h às 18h."></label>
+      <div class="duas"><label class="campo">Estilo<select name="estilo"><option value="info">Informativo</option><option value="alerta">Alerta</option><option value="urgente">Urgente</option></select></label>
+      <label class="campo">Link <small class="nota">opcional</small><input name="link" type="url" placeholder="https://"></label></div>
+      <div class="duas"><label class="campo">Início<input name="inicio" type="datetime-local" value="${paraInputData(new Date().toISOString())}"></label><label class="campo">Fim <small class="nota">opcional</small><input name="fim" type="datetime-local"></label></div>
+      <div class="acoes"><button class="botao">Publicar aviso</button><button type="button" class="botao secundario" data-fechar="1">Fechar</button></div></form>`);
+  desenhar();
+  janela().onclick = async (e) => {
+    const x = e.target.closest('[data-excluir-aviso]');
+    if (x && await executar(sb.from('avisos').delete().eq('id', x.dataset.excluirAviso), 'Aviso excluído')) { fecharJanela(); depois(); avisosCurso(cursoId, depois); }
+  };
+  const f = document.getElementById('form-aviso');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const el = f.elements;
+    const dados = { instituicao_id: estado.instituicao.id, curso_id: cursoId, titulo: el.titulo.value.trim(), texto: el.texto.value.trim() || null,
+      estilo: el.estilo.value, link: el.link.value.trim() || null, inicio_em: deInputData(el.inicio.value) || new Date().toISOString(), fim_em: deInputData(el.fim.value) };
+    if (!dados.titulo) return;
+    if (await executar(sb.from('avisos').insert(dados), 'Aviso publicado')) { fecharJanela(); depois(); }
   };
 }

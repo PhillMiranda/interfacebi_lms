@@ -204,3 +204,53 @@ details summary{font-weight:600;cursor:pointer}
 .botao.perigo{background:var(--erro)}
 textarea{resize:vertical}
 @media(max-width:720px){.duas{grid-template-columns:minmax(0,1fr)}.atividade .controles{margin-left:54px}}
+
+/* Barra de edição */
+.barra-edicao{position:sticky;top:62px;z-index:10;display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--superficie);border:1px solid var(--linha);border-left:4px solid var(--primaria);border-radius:10px;padding:10px 14px;margin-bottom:16px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
+.menu-conteudo{display:grid;gap:10px}
+.menu-conteudo button{display:flex;gap:14px;align-items:center;text-align:left;border:1px solid var(--linha);background:var(--superficie);border-radius:12px;padding:14px;min-height:72px}
+.menu-conteudo button:hover{border-color:var(--primaria)}
+.menu-conteudo small{display:block;color:var(--suave);font-size:13px}
+.rotulo-ed .tx{padding:4px 0}
+
+/* Conteúdo rico (saída do editor) */
+.conteudo-rico{line-height:1.6;overflow-wrap:anywhere}
+.conteudo-rico>:first-child{margin-top:0}.conteudo-rico>:last-child{margin-bottom:0}
+.conteudo-rico h2{font-size:22px;margin:18px 0 8px}.conteudo-rico h3{font-size:18px;margin:16px 0 6px}
+.conteudo-rico img{max-width:100%;height:auto;border-radius:10px}
+.conteudo-rico blockquote{margin:12px 0;padding:8px 16px;border-left:4px solid var(--primaria);background:var(--leve);border-radius:0 8px 8px 0}
+.conteudo-rico .caixa-destaque{background:var(--primaria);color:#fff;border-radius:10px;padding:14px 18px;margin:12px 0}
+.conteudo-rico .caixa-destaque a{color:#fff}
+.conteudo-rico .video-embed{position:relative;aspect-ratio:16/9;margin:12px 0}
+.conteudo-rico .video-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:10px}
+.conteudo-rico hr{border:0;border-top:1px solid var(--linha);margin:16px 0}
+.atividade.rotulo{display:block}
+.boas-vindas{border-top:5px solid var(--primaria)}
+
+/* Editor */
+.editor{border:1.5px solid var(--linha);border-radius:10px;overflow:hidden;background:var(--superficie);font-weight:400}
+.barra-editor{display:flex;flex-wrap:wrap;gap:2px;align-items:center;padding:6px;background:var(--leve);border-bottom:1px solid var(--linha)}
+.barra-editor button{min-width:34px;height:34px;border:0;background:none;border-radius:6px;display:grid;place-items:center;font-size:15px;color:var(--texto)}
+.barra-editor button:hover,.barra-editor button.ativo{background:var(--superficie)}
+.barra-editor select{height:34px;border:1px solid var(--linha);border-radius:6px;background:var(--superficie);font-size:14px;padding:0 6px}
+.barra-editor .sep{width:1px;height:22px;background:var(--linha);margin:0 4px}
+.cor-texto{position:relative;width:34px;height:34px;display:grid;place-items:center;font-weight:800;cursor:pointer}
+.cor-texto input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.cor-texto span{border-bottom:3px solid var(--primaria);line-height:1.1}
+.editor .area{padding:12px 14px;outline:none;font-size:15px}
+.editor .fonte{width:100%;border:0;padding:12px 14px;font:13px/1.5 ui-monospace,monospace;background:var(--superficie)}
+.entrada-editor{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--linha);flex-wrap:wrap}
+.entrada-editor input{flex:1;min-width:180px;border:1.5px solid var(--linha);border-radius:8px;padding:8px 10px;font-size:16px;background:var(--superficie)}
+.entrada-editor .botao{min-height:38px;padding:6px 12px}
+
+/* Personalização */
+.previa-banner{border-radius:12px;min-height:110px;padding:18px;display:flex;align-items:flex-end;color:#fff;font-size:20px;margin-bottom:14px;background:linear-gradient(120deg,color-mix(in srgb,var(--primaria) 70%,#000),var(--primaria)) center/cover}
+.bloco.com-imagem{background-size:cover;background-position:center;color:#fff;min-height:170px}
+.bloco.com-imagem .progresso{color:#fff}
+.bloco.com-imagem b{text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.aviso{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-radius:12px;padding:14px 18px;margin-bottom:14px;color:#fff;background:#2563eb}
+.aviso b{background:rgba(0,0,0,.25);padding:2px 10px;border-radius:6px;text-transform:uppercase;font-size:13px;letter-spacing:.02em}
+.aviso span{flex:1}
+.aviso .botao{background:#111;color:#fff;min-height:38px}
+.aviso-alerta{background:#c26b00}.aviso-urgente{background:#a8122a}
+.aviso-item{display:flex;gap:10px;align-items:center;margin-bottom:8px}

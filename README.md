@@ -12,6 +12,7 @@ css/estilo.css        estilos globais (variáveis em português)
 js/app.js             inicialização, topo, tema e rotas
 js/supabase.js        conexão (schema lms), instituição e sessão
 js/telas.js           vitrine, curso público, entrar/cadastro, painel, meus cursos, sala, atividade
+js/editor.js          editor de texto rico (imagens, vídeos, destaque, HTML)
 js/edicao.js          modo de edição, configurações do curso, novo curso e editor de questões
 js/ui.js              utilitários de interface
 api/config.js         entrega a configuração pública a partir das variáveis da Vercel
@@ -51,6 +52,8 @@ vercel dev
 - [x] Vitrine, página de venda, login/cadastro, painel, meus cursos, sala (blocos/tópicos), atividades de conteúdo com conclusão
 - [x] Modo de edição do professor: tópicos e atividades (adicionar, editar, ocultar, mover, excluir), vídeo por URL, upload de arquivo, configurações do curso, novo curso e editor de questões
 - [x] Questionário com correção no banco (múltipla escolha, V/F, seleção, numérica, texto, ordenar palavras)
+- [x] Adicionar conteúdo por seção, editor de texto rico, área de texto e mídia na página, duplicar atividade
+- [x] Aparência do curso: banner, cor, boas-vindas, progresso, imagem e cor por bloco, avisos
 - [ ] Tarefa, fórum e relatório de notas
 - [ ] Pagamento Mercado Pago no próprio app (checkout transparente + webhook)
 - [ ] Certificados e painel administrativo (identidade, vitrine, perfis de acesso)

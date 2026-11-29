@@ -1,7 +1,7 @@
 // Telas do LMS. Cada tela recebe os parâmetros da rota e escreve em #app.
 import { sb, estado, carregarSessao, gestor } from './supabase.js';
-import { emEdicao, definirEdicao, podeEditar, salaEdicao, chaveEdicao, novoCurso } from './edicao.js';
-import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo } from './ui.js';
+import { emEdicao, definirEdicao, podeEditar, salaEdicao, barraEdicao, novoCurso } from './edicao.js';
+import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo, htmlSeguro } from './ui.js';
 
 const app = () => document.getElementById('app');
 const ir = (rota) => { location.hash = rota; };
@@ -98,7 +98,7 @@ export async function telaCursoPublico(id) {
   <div class="curso-pagina"><div>
     <div class="faixa-curso"${c.banner_path ? ` style="background-image:linear-gradient(90deg,rgba(0,0,0,.6),rgba(0,0,0,.1)),url('${esc(c.banner_path)}')"` : ''}><small>${esc(c.categorias?.nome || '')}</small><h1>${esc(c.nome)}</h1>
       <span>${nota ? `${estrelas(nota)} ${nota.toFixed(1)} (${c.avaliacoes_curso.length}) · ` : ''}${c.carga_horaria ? c.carga_horaria + ' horas' : ''}</span></div>
-    ${c.descricao || c.resumo ? `<section class="cartao"><h2>Sobre o curso</h2><p style="margin:0;white-space:pre-line">${esc(c.descricao || c.resumo)}</p></section>` : ''}
+    ${c.descricao || c.resumo ? `<section class="cartao"><h2>Sobre o curso</h2><div class="conteudo-rico">${htmlSeguro(c.descricao || c.resumo)}</div></section>` : ''}
     ${c.aprendizados?.length ? `<section class="cartao"><h2>O que você vai aprender</h2><ul class="aprender">${c.aprendizados.map((a) => `<li>${icone('check', 18)}${esc(a)}</li>`).join('')}</ul></section>` : ''}
     ${topicos.length ? `<section class="cartao"><h2>Conteúdo do curso</h2>${topicos.map((t) => `<div class="linha-lista"><span>${esc(t.titulo)}</span></div>`).join('')}</section>` : ''}
     ${professores.length ? `<section class="cartao"><h2>${professores.length > 1 ? 'Professores' : 'Professor'}</h2>${professores.map((p) => `<p style="margin:0">${esc(p.usuarios?.nome)}</p>`).join('')}</section>` : ''}
@@ -238,20 +238,22 @@ export async function telaMeusCursos() {
 async function dadosSala(id) {
   const uid = estado.usuario.id;
   const [{ data: curso, error }, { data: feitas }] = await Promise.all([
-    sb.from('cursos').select('id,nome,formato,banner_path,topicos(id,titulo,resumo,ordem,visivel,atividades(id,tipo,titulo,ordem,conclusao,entrega_ate,visivel))').eq('id', id).maybeSingle(),
+    sb.from('cursos').select('id,nome,formato,banner_path,cor_destaque,boas_vindas,mostrar_progresso,topicos(id,titulo,resumo,ordem,visivel,imagem_path,cor,atividades(id,tipo,titulo,descricao,ordem,conclusao,entrega_ate,visivel))').eq('id', id).maybeSingle(),
     sb.from('conclusoes').select('atividade_id').eq('usuario_id', uid)
   ]);
+  const { data: avisos } = await sb.from('avisos').select('titulo,texto,estilo,link').eq('curso_id', id).order('inicio_em', { ascending: false });
   if (error) throw error;
   if (!curso) return null;
   curso.topicos.sort((a, b) => a.ordem - b.ordem).forEach((t) => t.atividades.sort((a, b) => a.ordem - b.ordem));
   // registra o último acesso (usado no alerta de evasão)
   sb.from('acessos').upsert({ curso_id: id, usuario_id: uid, ultimo_em: new Date().toISOString() }).then(() => {});
-  return { curso, feitas: new Set((feitas || []).map((f) => f.atividade_id)) };
+  return { curso, avisos: avisos || [], feitas: new Set((feitas || []).map((f) => f.atividade_id)) };
 }
 const contaveis = (t) => t.atividades.filter((a) => a.conclusao !== 'nenhuma' && a.tipo !== 'rotulo');
 const pctTopico = (t, feitas) => { const a = contaveis(t); return a.length ? Math.round(a.filter((x) => feitas.has(x.id)).length / a.length * 100) : 0; };
 
 function linhaAtividade(a, cursoId, feitas) {
+  if (a.tipo === 'rotulo') return `<div class="atividade rotulo"><div class="tx conteudo-rico">${htmlSeguro(a.descricao)}</div></div>`;
   const feita = feitas.has(a.id);
   let status = '';
   if (a.conclusao === 'manual') status = `<button class="conclusao ${feita ? 'feita' : ''}" data-concluir="${a.id}">${feita ? icone('check', 14) + 'Feito' : 'Marcar como feito'}</button>`;
@@ -267,20 +269,21 @@ export async function telaSala(id) {
   let d;
   try { d = await dadosSala(id); } catch (e) { return erroTela(e); }
   if (!d) { app().innerHTML = '<div class="pagina"><div class="vazio">Você não tem acesso a este curso.</div></div>'; return; }
-  const { curso, feitas } = d;
+  const { curso, feitas, avisos } = d;
   const topicos = curso.topicos;
   const todas = topicos.flatMap(contaveis);
   const total = todas.length ? Math.round(todas.filter((a) => feitas.has(a.id)).length / todas.length * 100) : 0;
   const [geral, ...demais] = topicos;
   const blocos = curso.formato === 'blocos';
 
-  app().innerHTML = `<div class="pagina"><div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <span>${esc(curso.nome)}</span></div>
-    ${editor ? `<div class="cabecalho-sala" style="justify-content:flex-end;margin-bottom:10px">${chaveEdicao(false)}</div>` : ''}
+  app().innerHTML = `<div class="pagina"${curso.cor_destaque ? ` style="--primaria:${esc(curso.cor_destaque)}"` : ''}>${editor ? barraEdicao(false) : ''}<div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <span>${esc(curso.nome)}</span></div>
     <div class="faixa-curso"${curso.banner_path ? ` style="background-image:linear-gradient(90deg,rgba(0,0,0,.6),rgba(0,0,0,.1)),url('${esc(curso.banner_path)}')"` : ''}><h1>${esc(curso.nome)}</h1></div>
-    <div class="cartao" style="display:flex;align-items:center;gap:14px"><span style="flex:1"><b>Seu progresso</b><span class="barra"><i style="width:${total}%"></i></span></span><b style="font-size:22px">${total}%</b></div>
-    ${blocos ? `${geral ? `<section class="secao"><header>${esc(geral.titulo)}</header>${geral.resumo ? `<div class="resumo">${esc(geral.resumo)}</div>` : ''}<div>${geral.atividades.map((a) => linhaAtividade(a, id, feitas)).join('')}</div></section>` : ''}
-      <div class="blocos">${demais.map((t) => { const p = pctTopico(t, feitas); return `<button class="bloco" data-topico="${t.id}">${p === 100 ? `<span class="feito">${icone('check', 16)}</span>` : ''}<span class="progresso"><span class="anel" style="--v:${p}"><span>${p}</span></span>Progresso %</span><b>${esc(t.titulo)}</b></button>`; }).join('')}</div>`
-      : topicos.map((t) => `<section class="secao"><header>${esc(t.titulo)}</header>${t.resumo ? `<div class="resumo">${esc(t.resumo)}</div>` : ''}<div>${t.atividades.map((a) => linhaAtividade(a, id, feitas)).join('') || '<div class="atividade nota">Nenhuma atividade neste tópico.</div>'}</div></section>`).join('')}
+    ${avisos.map((v) => `<div class="aviso aviso-${esc(v.estilo)}"><b>${esc(v.titulo)}</b><span>${esc(v.texto || '')}</span>${v.link ? `<a class="botao" href="${esc(v.link)}" target="_blank" rel="noopener">Abrir</a>` : ''}</div>`).join('')}
+    ${curso.boas_vindas ? `<section class="cartao conteudo-rico boas-vindas">${htmlSeguro(curso.boas_vindas)}</section>` : ''}
+    ${curso.mostrar_progresso ? `<div class="cartao" style="display:flex;align-items:center;gap:14px"><span style="flex:1"><b>Seu progresso</b><span class="barra"><i style="width:${total}%"></i></span></span><b style="font-size:22px">${total}%</b></div>` : ''}
+    ${blocos ? `${geral ? `<section class="secao"><header>${esc(geral.titulo)}</header>${geral.resumo ? `<div class="resumo conteudo-rico">${htmlSeguro(geral.resumo)}</div>` : ''}<div>${geral.atividades.map((a) => linhaAtividade(a, id, feitas)).join('')}</div></section>` : ''}
+      <div class="blocos">${demais.map((t) => { const p = pctTopico(t, feitas); return `<button class="bloco ${t.imagem_path ? 'com-imagem' : ''}" data-topico="${t.id}" style="${t.cor ? `--primaria:${esc(t.cor)};` : ''}${t.imagem_path ? `background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.6)),url('${esc(t.imagem_path)}')` : ''}">${p === 100 ? `<span class="feito">${icone('check', 16)}</span>` : ''}<span class="progresso"><span class="anel" style="--v:${p}"><span>${p}</span></span>Progresso %</span><b>${esc(t.titulo)}</b></button>`; }).join('')}</div>`
+      : topicos.map((t) => `<section class="secao"${t.cor ? ` style="--primaria:${esc(t.cor)}"` : ''}><header>${esc(t.titulo)}</header>${t.resumo ? `<div class="resumo conteudo-rico">${htmlSeguro(t.resumo)}</div>` : ''}<div>${t.atividades.map((a) => linhaAtividade(a, id, feitas)).join('') || '<div class="atividade nota">Nenhuma atividade neste tópico.</div>'}</div></section>`).join('')}
   </div>`;
 
   const aoClicar = async (e) => {
@@ -289,7 +292,7 @@ export async function telaSala(id) {
     if (!bt) return;
     if (bt.dataset.topico) {
       const t = topicos.find((x) => x.id === bt.dataset.topico);
-      abrirJanela(t.titulo, `${t.resumo ? `<p style="margin-top:0">${esc(t.resumo)}</p>` : ''}<div class="secao" style="margin:0">${t.atividades.map((a) => linhaAtividade(a, id, feitas)).join('') || '<div class="atividade nota">Nenhuma atividade neste tópico.</div>'}</div>`);
+      abrirJanela(t.titulo, `${t.resumo ? `<div class="conteudo-rico" style="margin-bottom:12px">${htmlSeguro(t.resumo)}</div>` : ''}<div class="secao" style="margin:0">${t.atividades.map((a) => linhaAtividade(a, id, feitas)).join('') || '<div class="atividade nota">Nenhuma atividade neste tópico.</div>'}</div>`);
       document.getElementById('janela').onclick = (ev) => { if (ev.target.closest('a')) fecharJanela(); else aoClicar(ev); };
       return;
     }
@@ -317,18 +320,18 @@ export async function telaAtividade(cursoId, id) {
   const embed = incorporarVideo(a.url);
   if (embed) corpo = `<iframe class="video" src="${esc(embed)}" title="${esc(a.titulo)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
   else if (a.tipo === 'video') corpo = '<div class="vazio">O vídeo desta aula ainda não foi configurado pelo professor.</div>';
-  else if (a.url) corpo = `<p>${esc(a.descricao || '')}</p><a class="botao" href="${esc(a.url)}" target="_blank" rel="noopener">${icone('url')}Abrir link</a>`;
+  else if (a.url) corpo = `<div class="conteudo-rico">${htmlSeguro(a.descricao)}</div><a class="botao" href="${esc(a.url)}" target="_blank" rel="noopener">${icone('url')}Abrir link</a>`;
   else if (a.arquivo_path) {
     const { data: s } = await sb.storage.from('lms-conteudo').createSignedUrl(a.arquivo_path, 3600);
-    corpo = s ? `<a class="botao" href="${esc(s.signedUrl)}" target="_blank" rel="noopener">${icone('arquivo')}Baixar arquivo</a>` : '<div class="vazio">Arquivo indisponível.</div>';
+    corpo = (a.descricao ? `<div class="conteudo-rico" style="margin-bottom:12px">${htmlSeguro(a.descricao)}</div>` : '') + (s ? `<a class="botao" href="${esc(s.signedUrl)}" target="_blank" rel="noopener">${icone('arquivo')}Abrir ${esc(a.arquivo_path.split('/').pop().replace(/^\d+-/, ''))}</a>` : '<div class="vazio">Arquivo indisponível.</div>');
   } else if (['tarefa', 'forum', 'escolha', 'h5p'].includes(a.tipo)) {
-    corpo = `${a.descricao ? `<p style="white-space:pre-line">${esc(a.descricao)}</p>` : ''}<div class="vazio">${TIPOS[a.tipo][0]} disponível na próxima etapa da plataforma.</div>`;
-  } else corpo = `<div style="white-space:pre-line">${esc(a.descricao || 'Sem conteúdo.')}</div>`;
+    corpo = `${a.descricao ? `<div class="conteudo-rico">${htmlSeguro(a.descricao)}</div>` : ''}<div class="vazio">${TIPOS[a.tipo][0]} disponível na próxima etapa da plataforma.</div>`;
+  } else corpo = `<div class="conteudo-rico">${htmlSeguro(a.descricao) || '<p>Sem conteúdo.</p>'}</div>`;
 
   app().innerHTML = `<div class="pagina"><div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <a href="#/sala/${cursoId}">${esc(a.cursos?.nome)}</a> / <span>${esc(a.topicos?.titulo)}</span></div>
     <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">${iconeAtividade(a.tipo, 48)}<div><div class="nota">${TIPOS[a.tipo]?.[0]}</div><h1 style="margin:0">${esc(a.titulo)}</h1></div></div>
     ${a.entrega_ate ? `<p class="nota">Data de entrega: ${dataHora(a.entrega_ate)}</p>` : ''}
-    <section class="cartao">${a.descricao && (embed || a.tipo === 'video') ? `<p style="margin-top:0;white-space:pre-line">${esc(a.descricao)}</p>` : ''}${corpo}</section>
+    <section class="cartao">${a.descricao && (embed || a.tipo === 'video') ? `<div class="conteudo-rico" style="margin-bottom:12px">${htmlSeguro(a.descricao)}</div>` : ''}${corpo}</section>
     <a class="botao secundario" href="#/sala/${cursoId}">Voltar ao curso</a></div>`;
   app().onclick = null;
 }

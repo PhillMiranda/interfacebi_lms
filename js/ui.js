@@ -1,4 +1,5 @@
-// Utilitários de interface: escape, ícones, avisos, janela e formatação.
+// Utilitários de interface: escape, ícones, avisos, janela, formatação e HTML seguro.
+import DOMPurify from 'https://cdn.jsdelivr.net/npm/dompurify@3.2.4/+esm';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -68,4 +69,27 @@ export function incorporarVideo(url) {
   m = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
   if (m) return `https://drive.google.com/file/d/${m[1]}/preview`;
   return null;
+}
+
+// ---------------------------------------------------------------- HTML seguro
+// Conteúdo do editor é HTML; texto antigo sem tags vira parágrafos. Tudo passa pelo DOMPurify.
+const HOSTS_IFRAME = /^https:\/\/(www\.youtube-nocookie\.com|www\.youtube\.com|player\.vimeo\.com|drive\.google\.com)\//;
+let ganchos = false;
+function prepararPurificador() {
+  if (ganchos) return;
+  ganchos = true;
+  DOMPurify.addHook('uponSanitizeElement', (no, dados) => {
+    if (dados.tagName === 'iframe' && !HOSTS_IFRAME.test(no.getAttribute('src') || '')) no.remove();
+  });
+  DOMPurify.addHook('afterSanitizeAttributes', (no) => {
+    if (no.tagName === 'A' && no.getAttribute('href')) { no.setAttribute('target', '_blank'); no.setAttribute('rel', 'noopener noreferrer'); }
+    if (no.tagName === 'IMG') no.setAttribute('loading', 'lazy');
+  });
+}
+export const temHtml = (t) => /<\/?[a-z][\s\S]*>/i.test(String(t || ''));
+export function htmlSeguro(texto) {
+  if (!texto) return '';
+  if (!temHtml(texto)) return String(texto).split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+  prepararPurificador();
+  return DOMPurify.sanitize(texto, { ADD_TAGS: ['iframe'], ADD_ATTR: ['allow', 'allowfullscreen', 'frameborder', 'target'], FORBID_ATTR: ['onerror', 'onload'] });
 }
