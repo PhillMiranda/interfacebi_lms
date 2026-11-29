@@ -254,3 +254,34 @@ textarea{resize:vertical}
 .aviso .botao{background:#111;color:#fff;min-height:38px}
 .aviso-alerta{background:#c26b00}.aviso-urgente{background:#a8122a}
 .aviso-item{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+
+/* Seletor de atividades */
+.topo-seletor{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.topo-seletor input{flex:1;min-width:160px;border:1.5px solid var(--linha);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--superficie)}
+.abas-seletor{display:flex;gap:4px;background:var(--leve);padding:4px;border-radius:10px}
+.abas-seletor button{border:0;background:none;border-radius:8px;padding:6px 12px;font-weight:600;font-size:14px;color:var(--suave);min-height:36px}
+.abas-seletor button[aria-pressed=true]{background:var(--superficie);color:var(--texto);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.seletor button{position:relative}
+.seletor button:disabled{opacity:.55;cursor:not-allowed}
+.seletor .selo{position:absolute;top:8px;right:8px}
+
+/* Livro, pasta, videoconferência, escolha, H5P */
+.capitulo{border:1px solid var(--linha);border-radius:10px;padding:10px;margin-bottom:10px}
+.cab-capitulo{display:flex;gap:8px;margin-bottom:8px}
+.cab-capitulo input{flex:1;border:1.5px solid var(--linha);border-radius:8px;padding:8px 10px;font-size:16px;background:var(--superficie)}
+.lista-arquivos{border:1px solid var(--linha);border-radius:10px;padding:6px 12px;margin-bottom:14px}
+.livro{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
+.indice-livro{display:grid;gap:4px;background:var(--superficie);border:1px solid var(--linha);border-radius:12px;padding:12px;position:sticky;top:84px}
+.indice-livro button{border:0;background:none;text-align:left;padding:8px;border-radius:8px;font-size:14px;min-height:40px}
+.indice-livro button[aria-current=true]{background:var(--primaria-leve);color:var(--primaria);font-weight:700}
+.aula-ao-vivo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px;flex-wrap:wrap}
+.selo-aberta{background:color-mix(in srgb,var(--sucesso) 15%,transparent);color:var(--sucesso)}
+.selo-agendada{background:var(--primaria-leve);color:var(--primaria)}
+.h5p{position:relative;aspect-ratio:16/10;margin-bottom:16px}
+.h5p iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:12px;background:#fff}
+.resultado-escolha{margin-top:18px;border-top:1px solid var(--linha);padding-top:14px}
+.resultado-escolha h3{font-size:15px;margin:0 0 10px}
+.barra-escolha{display:grid;grid-template-columns:minmax(0,1fr) 2fr 48px;gap:10px;align-items:center;margin-bottom:8px;font-size:14px}
+.barra-escolha .barra{margin:0;height:10px}.barra-escolha b{text-align:right}
+.enunciado-escolha{font-weight:600;margin-bottom:10px}
+@media(max-width:720px){.livro{grid-template-columns:minmax(0,1fr)}.indice-livro{position:static}.barra-escolha{grid-template-columns:minmax(0,1fr) 48px}.barra-escolha .barra{grid-column:1/-1;grid-row:2}}

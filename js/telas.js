@@ -1,7 +1,7 @@
 // Telas do LMS. Cada tela recebe os parâmetros da rota e escreve em #app.
 import { sb, estado, carregarSessao, gestor } from './supabase.js';
 import { emEdicao, definirEdicao, podeEditar, salaEdicao, barraEdicao, novoCurso } from './edicao.js';
-import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo, htmlSeguro } from './ui.js';
+import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo, incorporarH5P, htmlSeguro } from './ui.js';
 
 const app = () => document.getElementById('app');
 const ir = (rota) => { location.hash = rota; };
@@ -256,7 +256,8 @@ function linhaAtividade(a, cursoId, feitas) {
   if (a.tipo === 'rotulo') return `<div class="atividade rotulo"><div class="tx conteudo-rico">${htmlSeguro(a.descricao)}</div></div>`;
   const feita = feitas.has(a.id);
   let status = '';
-  if (a.conclusao === 'manual') status = `<button class="conclusao ${feita ? 'feita' : ''}" data-concluir="${a.id}">${feita ? icone('check', 14) + 'Feito' : 'Marcar como feito'}</button>`;
+  if (a.tipo === 'escolha' && a.conclusao === 'manual') status = `<span class="conclusao auto ${feita ? 'feita' : ''}">${feita ? icone('check', 14) + 'Feito: Responder' : 'Para fazer: Responder'}</span>`;
+  else if (a.conclusao === 'manual') status = `<button class="conclusao ${feita ? 'feita' : ''}" data-concluir="${a.id}">${feita ? icone('check', 14) + 'Feito' : 'Marcar como feito'}</button>`;
   else if (a.conclusao === 'visualizar') status = `<span class="conclusao auto ${feita ? 'feita' : ''}">${feita ? icone('check', 14) + 'Feito: Visualizar' : 'Para fazer: Visualizar'}</span>`;
   else if (a.conclusao === 'nota') status = `<span class="conclusao auto ${feita ? 'feita' : ''}">${feita ? icone('check', 14) + 'Feito: Receber nota' : 'Para fazer: Receber nota'}</span>`;
   return `<div class="atividade">${iconeAtividade(a.tipo)}<div class="tx"><a href="#/sala/${cursoId}/${a.id}">${esc(a.titulo)}</a><small>${TIPOS[a.tipo]?.[0] || a.tipo}${a.entrega_ate ? ' · Entrega: ' + dataHora(a.entrega_ate) : ''}</small></div>${status}</div>`;
@@ -316,6 +317,7 @@ export async function telaAtividade(cursoId, id) {
     sb.from('conclusoes').upsert({ atividade_id: id, usuario_id: estado.usuario.id }, { onConflict: 'atividade_id,usuario_id', ignoreDuplicates: true }).then(() => {});
   }
   if (a.tipo === 'questionario') return telaQuestionario(cursoId, a);
+  if (['livro', 'pasta', 'videoconferencia', 'escolha', 'h5p'].includes(a.tipo)) return telaAtividadeExtra(cursoId, a);
   let corpo;
   const embed = incorporarVideo(a.url);
   if (embed) corpo = `<iframe class="video" src="${esc(embed)}" title="${esc(a.titulo)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
@@ -413,5 +415,86 @@ async function telaQuestionario(cursoId, a, resultado) {
     if (er) { b.disabled = false; b.textContent = 'Finalizar tentativa'; erro.textContent = er.message; return; }
     window.scrollTo(0, 0);
     telaQuestionario(cursoId, a, r);
+  };
+}
+
+// ------------------------------------------------------------------ Livro, pasta, videoconferência, escolha e H5P
+async function telaAtividadeExtra(cursoId, a, capituloAtual = 0) {
+  const cfg = a.config || {};
+  const cab = `<div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <a href="#/sala/${cursoId}">${esc(a.cursos?.nome)}</a> / <span>${esc(a.topicos?.titulo)}</span></div>
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">${iconeAtividade(a.tipo, 48)}<div><div class="nota">${TIPOS[a.tipo]?.[0]}</div><h1 style="margin:0">${esc(a.titulo)}</h1></div></div>`;
+  const voltar = `<a class="botao secundario" href="#/sala/${cursoId}">Voltar ao curso</a>`;
+  const intro = a.descricao ? `<div class="conteudo-rico" style="margin-bottom:14px">${htmlSeguro(a.descricao)}</div>` : '';
+  const concluir = () => { if (a.conclusao !== 'nenhuma') sb.from('conclusoes').upsert({ atividade_id: a.id, usuario_id: estado.usuario.id }, { onConflict: 'atividade_id,usuario_id', ignoreDuplicates: true }).then(() => {}); };
+  let corpo = '';
+
+  if (a.tipo === 'livro') {
+    const caps = cfg.capitulos || [];
+    const i = Math.min(capituloAtual, Math.max(caps.length - 1, 0));
+    const c = caps[i] || { titulo: '', conteudo: '' };
+    if (i === caps.length - 1 && a.conclusao === 'visualizar') concluir();
+    corpo = `<div class="livro"><nav class="indice-livro" aria-label="Índice do livro"><b>Índice</b>${caps.map((x, k) => `<button data-cap="${k}" ${k === i ? 'aria-current="true"' : ''}>${k + 1}. ${esc(x.titulo)}</button>`).join('')}</nav>
+      <article class="cartao conteudo-rico"><h2>${esc(c.titulo)}</h2>${htmlSeguro(c.conteudo) || '<p class="nota">Capítulo sem conteúdo.</p>'}
+      <div class="acoes" style="margin-top:18px">${i > 0 ? `<button class="botao secundario" data-cap="${i - 1}">‹ Anterior</button>` : ''}${i < caps.length - 1 ? `<button class="botao" data-cap="${i + 1}">Próximo ›</button>` : ''}</div></article></div>`;
+  }
+  if (a.tipo === 'pasta') {
+    const arqs = cfg.arquivos || [];
+    const links = await Promise.all(arqs.map((x) => sb.storage.from('lms-conteudo').createSignedUrl(x.caminho, 3600)));
+    const tam = (b) => b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.ceil(b / 1024) + ' KB';
+    corpo = `<section class="cartao">${intro}${arqs.length ? arqs.map((x, k) => `<div class="linha-lista"><span>${icone('arquivo', 18)} ${esc(x.nome)}</span><span class="acoes"><span class="nota">${tam(x.tamanho || 0)}</span>${links[k].data ? `<a class="botao secundario mini-b" href="${esc(links[k].data.signedUrl)}" target="_blank" rel="noopener">Abrir</a>` : ''}</span></div>`).join('') : '<div class="vazio">Pasta vazia.</div>'}</section>`;
+    if (a.conclusao === 'visualizar') concluir();
+  }
+  if (a.tipo === 'videoconferencia') {
+    const ini = cfg.inicio ? new Date(cfg.inicio) : null;
+    const fim = ini ? new Date(ini.getTime() + (cfg.duracao || 60) * 60000) : null;
+    const agora = new Date();
+    const status = !ini ? '' : agora < new Date(ini.getTime() - 15 * 60000) ? 'agendada' : agora <= fim ? 'aberta' : 'encerrada';
+    corpo = `<section class="cartao">${intro}<div class="aula-ao-vivo"><div><div class="nota">Data e horário</div><b>${ini ? ini.toLocaleString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'A definir'}</b>${cfg.duracao ? `<div class="nota">Duração: ${cfg.duracao} min</div>` : ''}</div>
+      <span class="selo selo-${status}">${{ agendada: 'Agendada', aberta: 'Sala aberta', encerrada: 'Encerrada' }[status] || ''}</span></div>
+      ${status === 'encerrada' ? '<p class="nota">A aula já terminou.</p>' : `<a class="botao" id="entrar-aula" href="${esc(a.url)}" target="_blank" rel="noopener">Entrar na sala</a>${status === 'agendada' ? '<p class="nota">A sala abre 15 minutos antes do início.</p>' : ''}`}</section>`;
+  }
+  if (a.tipo === 'h5p') {
+    const src = incorporarH5P(a.url);
+    corpo = `${intro}${src ? `<div class="h5p"><iframe src="${esc(src)}" title="${esc(a.titulo)}" allowfullscreen allow="fullscreen"></iframe></div>` : '<div class="vazio">Link do H5P inválido.</div>'}`;
+    if (a.conclusao === 'visualizar') concluir();
+  }
+  if (a.tipo === 'escolha') {
+    const opcoes = cfg.opcoes || [];
+    const [{ data: minha }, ensina] = await Promise.all([
+      sb.from('escolha_respostas').select('opcao').eq('atividade_id', a.id).eq('usuario_id', estado.usuario.id).maybeSingle(),
+      sb.rpc('ensina', { p_curso: cursoId }).then((r) => !!r.data)
+    ]);
+    const verResultado = ensina || cfg.resultado === 'sempre' || (cfg.resultado !== 'nunca' && minha);
+    let barras = '';
+    if (verResultado) {
+      const { data: res } = await sb.rpc('resultado_escolha', { p_atividade: a.id });
+      const tot = (res || []).reduce((s, r) => s + Number(r.total), 0);
+      const por = Object.fromEntries((res || []).map((r) => [r.opcao, Number(r.total)]));
+      barras = `<div class="resultado-escolha"><h3>Resultado · ${tot} resposta(s)</h3>${opcoes.map((o, k) => { const p = tot ? Math.round((por[k] || 0) / tot * 100) : 0; return `<div class="barra-escolha"><span>${esc(o)}</span><div class="barra"><i style="width:${p}%"></i></div><b>${p}%</b></div>`; }).join('')}</div>`;
+    }
+    const podeResponder = !minha || cfg.mudar !== false;
+    corpo = `<section class="cartao"><div class="conteudo-rico enunciado-escolha">${htmlSeguro(a.descricao)}</div>
+      ${podeResponder ? `<form id="form-escolha">${opcoes.map((o, k) => `<label class="opcao"><input type="radio" name="opcao" value="${k}" ${minha?.opcao === k ? 'checked' : ''}> <span>${esc(o)}</span></label>`).join('')}
+        <button class="botao" style="margin-top:10px">${minha ? 'Atualizar resposta' : 'Enviar resposta'}</button></form>` : `<p>Sua resposta: <b>${esc(opcoes[minha.opcao])}</b></p>`}
+      ${barras}</section>`;
+    app().innerHTML = `<div class="pagina">${cab}${corpo}${voltar}</div>`;
+    const f = document.getElementById('form-escolha');
+    if (f) f.onsubmit = async (e) => {
+      e.preventDefault();
+      const m = f.querySelector('input[name=opcao]:checked');
+      if (!m) { avisar('Escolha uma opção.'); return; }
+      const { error } = await sb.from('escolha_respostas').upsert({ atividade_id: a.id, usuario_id: estado.usuario.id, opcao: Number(m.value), respondido_em: new Date().toISOString() });
+      if (error) { avisar('Não foi possível enviar: ' + error.message); return; }
+      concluir(); avisar('Resposta registrada'); telaAtividadeExtra(cursoId, a);
+    };
+    app().onclick = null;
+    return;
+  }
+
+  app().innerHTML = `<div class="pagina">${cab}${a.tipo === 'livro' ? intro : ''}${corpo}${voltar}</div>`;
+  app().onclick = (e) => {
+    const b = e.target.closest('[data-cap]');
+    if (b) { telaAtividadeExtra(cursoId, a, Number(b.dataset.cap)); window.scrollTo(0, 0); }
+    if (e.target.closest('#entrar-aula')) concluir();
   };
 }

@@ -54,7 +54,8 @@ vercel dev
 - [x] Questionário com correção no banco (múltipla escolha, V/F, seleção, numérica, texto, ordenar palavras)
 - [x] Adicionar conteúdo por seção, editor de texto rico, área de texto e mídia na página, duplicar atividade
 - [x] Aparência do curso: banner, cor, boas-vindas, progresso, imagem e cor por bloco, avisos
-- [ ] Tarefa, fórum e relatório de notas
+- [x] Seletor de atividades no padrão Moodle (21 tipos, abas e busca) com Livro, Pasta, Videoconferência, Escolha e H5P
+- [ ] Tarefa (envio), fórum, relatório de notas; Lição, Glossário, Wiki, Pesquisa, Base de dados, SCORM, LTI
 - [ ] Pagamento Mercado Pago no próprio app (checkout transparente + webhook)
 - [ ] Certificados e painel administrativo (identidade, vitrine, perfis de acesso)
 - [ ] Importação de cursos do Moodle (.mbz)

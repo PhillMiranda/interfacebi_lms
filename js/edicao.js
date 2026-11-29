@@ -1,6 +1,6 @@
 // Modo de edição do professor (padrão Moodle): tópicos, atividades, configurações do curso e questões.
 import { sb, estado, gestor } from './supabase.js';
-import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, incorporarVideo, htmlSeguro } from './ui.js';
+import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, incorporarVideo, incorporarH5P, htmlSeguro } from './ui.js';
 import { criarEditor, enviarImagem } from './editor.js';
 
 const app = () => document.getElementById('app');
@@ -46,14 +46,31 @@ async function executar(promessa, mensagem) {
   return true;
 }
 
-// Tipos oferecidos no seletor "Adicionar uma atividade ou recurso"
-const OFERTA = ['pagina', 'url', 'video', 'arquivo', 'rotulo', 'questionario', 'tarefa', 'forum'];
-const CONCLUSAO_PADRAO = { questionario: 'nota', forum: 'nenhuma', rotulo: 'nenhuma', tarefa: 'manual' };
-const DESCRICAO_TIPO = {
-  pagina: 'Texto de leitura dentro do curso', url: 'Link para um site externo', video: 'YouTube, Vimeo ou Google Drive pela URL',
-  arquivo: 'PDF, apresentação ou planilha', rotulo: 'Texto entre as atividades', questionario: 'Questões com correção automática',
-  tarefa: 'Entrega de trabalho com prazo', forum: 'Discussão entre a turma'
-};
+// Seletor de atividades no padrão Moodle: [tipo, grupo, descrição, disponível]
+const CATALOGO = [
+  ['questionario', 'atividade', 'Questões com correção automática e várias tentativas', true],
+  ['tarefa', 'atividade', 'Entrega de trabalho com prazo (envio de arquivos em breve)', true],
+  ['forum', 'atividade', 'Discussão entre a turma (debates em breve)', true],
+  ['escolha', 'atividade', 'Enquete rápida com uma pergunta e opções', true],
+  ['videoconferencia', 'atividade', 'Aula ao vivo pelo Meet, Zoom ou Teams com data e hora', true],
+  ['h5p', 'atividade', 'Conteúdo interativo do H5P pelo link de incorporação', true],
+  ['licao', 'atividade', 'Páginas com perguntas e caminhos diferentes conforme a resposta', false],
+  ['glossario', 'atividade', 'Lista de termos e definições montada pela turma', false],
+  ['wiki', 'atividade', 'Páginas escritas em conjunto pelos alunos', false],
+  ['pesquisa', 'atividade', 'Questionário de opinião sem nota (feedback)', false],
+  ['basedados', 'atividade', 'Coleção de registros enviados pelos alunos', false],
+  ['laboratorio', 'atividade', 'Avaliação entre pares', false],
+  ['scorm', 'atividade', 'Pacote SCORM de outra plataforma', false],
+  ['lti', 'atividade', 'Ferramenta externa por LTI', false],
+  ['pagina', 'recurso', 'Texto de leitura com imagens e vídeos', true],
+  ['livro', 'recurso', 'Material em capítulos com índice', true],
+  ['arquivo', 'recurso', 'Um arquivo: PDF, apresentação ou planilha', true],
+  ['pasta', 'recurso', 'Vários arquivos juntos em uma pasta', true],
+  ['url', 'recurso', 'Link para um site externo', true],
+  ['video', 'recurso', 'YouTube, Vimeo ou Google Drive pela URL', true],
+  ['rotulo', 'recurso', 'Área de texto e mídia direto na página do curso', true]
+];
+const CONCLUSAO_PADRAO = { questionario: 'nota', forum: 'nenhuma', rotulo: 'nenhuma', tarefa: 'manual', escolha: 'manual', videoconferencia: 'manual' };
 
 // ---------------------------------------------------------------- Sala em modo de edição
 export async function salaEdicao(cursoId, recarregar) {
@@ -187,29 +204,55 @@ function editarTopico(cursoId, t, depois) {
 }
 
 function escolherTipo(cursoId, topicoId, depois) {
-  abrirJanela('Adicionar uma atividade ou recurso', `<div class="seletor">${OFERTA.map((k) => `<button data-tipo="${k}">${iconeAtividade(k, 48)}<b>${TIPOS[k][0]}</b><small>${DESCRICAO_TIPO[k]}</small></button>`).join('')}</div>`);
+  let aba = 'todos', busca = '';
+  const desenhar = () => {
+    const lista = CATALOGO.filter(([t, g, d]) => (aba === 'todos' || g === aba) && (!busca || (TIPOS[t][0] + ' ' + d).toLowerCase().includes(busca)));
+    document.getElementById('lista-tipos').innerHTML = lista.length ? lista.map(([t, , d, ok]) =>
+      `<button data-tipo="${t}" ${ok ? '' : 'disabled'}>${iconeAtividade(t, 48)}<b>${TIPOS[t][0]}</b><small>${d}</small>${ok ? '' : '<span class="selo">Em breve</span>'}</button>`).join('')
+      : '<p class="nota">Nenhum tipo encontrado.</p>';
+    document.querySelectorAll('.abas-seletor button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.aba === aba));
+  };
+  abrirJanela('Adicionar uma atividade ou recurso', `<div class="topo-seletor"><input type="search" id="busca-tipo" placeholder="Buscar" aria-label="Buscar tipo de atividade">
+    <div class="abas-seletor"><button data-aba="todos">Todos</button><button data-aba="atividade">Atividades</button><button data-aba="recurso">Recursos</button></div></div>
+    <div class="seletor" id="lista-tipos"></div>`);
+  desenhar();
+  document.getElementById('busca-tipo').oninput = (e) => { busca = e.target.value.trim().toLowerCase(); desenhar(); };
   janela().onclick = (e) => {
+    const ab = e.target.closest('[data-aba]');
+    if (ab) { aba = ab.dataset.aba; desenhar(); return; }
     const b = e.target.closest('[data-tipo]');
-    if (b) formularioAtividade(cursoId, topicoId, b.dataset.tipo, null, depois);
+    if (b && !b.disabled) formularioAtividade(cursoId, topicoId, b.dataset.tipo, null, depois);
   };
 }
 
 // ---------------------------------------------------------------- Formulário de atividade
 async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
-  let a = { titulo: '', descricao: '', url: '', visivel: true, conclusao: CONCLUSAO_PADRAO[tipo] || 'visualizar', nota_maxima: 10 };
+  let a = { titulo: '', descricao: '', url: '', visivel: true, conclusao: CONCLUSAO_PADRAO[tipo] || 'visualizar', nota_maxima: 10, config: {} };
   if (id) {
     const { data } = await sb.from('atividades').select('*').eq('id', id).single();
     a = data; tipo = data.tipo;
   }
-  const usaUrl = ['url', 'video'].includes(tipo);
+  const cfg = a.config || {};
+  const usaUrl = ['url', 'video', 'videoconferencia', 'h5p'].includes(tipo);
   const prazo = ['tarefa', 'questionario'].includes(tipo);
   const textoLongo = ['pagina', 'rotulo'].includes(tipo);
-  const opcoesConclusao = [['nenhuma', 'Não indicar conclusão'], ['visualizar', 'Estudantes devem visualizar'], ['manual', 'Estudantes marcam como concluída'], ...(tipo === 'questionario' ? [['nota', 'Estudantes devem receber nota']] : [])];
+  const rotuloUrl = { video: 'URL do vídeo', videoconferencia: 'Link da sala (Meet, Zoom, Teams)', h5p: 'Link de incorporação do H5P', url: 'URL' }[tipo];
+  const opcoesConclusao = [['nenhuma', 'Não indicar conclusão'], ['visualizar', 'Estudantes devem visualizar'], ['manual', tipo === 'escolha' ? 'Estudantes devem responder' : 'Estudantes marcam como concluída'], ...(tipo === 'questionario' ? [['nota', 'Estudantes devem receber nota']] : [])];
+  const extra = {
+    videoconferencia: `<div class="duas"><label class="campo">Início da aula<input name="inicio" type="datetime-local" required value="${paraInputData(cfg.inicio)}"></label><label class="campo">Duração (minutos)<input name="duracao" type="number" min="10" step="5" value="${cfg.duracao || 60}"></label></div>`,
+    escolha: `<label class="campo">Opções <small class="nota">uma por linha</small><textarea name="opcoes" rows="5" required>${esc((cfg.opcoes || []).join('\n'))}</textarea></label>
+      <div class="duas"><label class="campo">Mostrar resultado<select name="resultado"><option value="apos" ${cfg.resultado !== 'nunca' && cfg.resultado !== 'sempre' ? 'selected' : ''}>Depois que o aluno responder</option><option value="sempre" ${cfg.resultado === 'sempre' ? 'selected' : ''}>Sempre</option><option value="nunca" ${cfg.resultado === 'nunca' ? 'selected' : ''}>Só para o professor</option></select></label>
+      <label class="caixa" style="align-self:end"><input type="checkbox" name="mudar" ${cfg.mudar !== false ? 'checked' : ''}> Permitir mudar a resposta</label></div>`,
+    pasta: `<label class="campo">Arquivos <small class="nota">até 50 MB cada</small><input name="arquivos" type="file" multiple></label>
+      ${(cfg.arquivos || []).length ? `<div class="lista-arquivos">${cfg.arquivos.map((x, i) => `<label class="caixa"><input type="checkbox" name="manter-${i}" checked> ${esc(x.nome)}</label>`).join('')}<p class="nota" style="margin:0">Desmarque para remover.</p></div>` : ''}`,
+    livro: `<div class="campo">Capítulos<div id="capitulos"></div><button type="button" class="botao secundario mini-b" data-capitulo="novo">+ Adicionar capítulo</button></div>`
+  }[tipo] || '';
   abrirJanela(`${id ? 'Editar' : 'Adicionar'}: ${TIPOS[tipo][0]}`, `<form id="form-ed">
     <label class="campo">Nome<input name="titulo" required value="${esc(a.titulo)}"></label>
-    ${usaUrl ? `<label class="campo">URL${tipo === 'video' ? ' do vídeo' : ''}<input name="url" type="url" required placeholder="https://" value="${esc(a.url || '')}"></label><p class="nota" id="deteccao" style="margin:-8px 0 12px"></p>` : ''}
+    ${usaUrl ? `<label class="campo">${rotuloUrl}<input name="url" type="url" required placeholder="https://" value="${esc(a.url || '')}"></label><p class="nota" id="deteccao" style="margin:-8px 0 12px"></p>` : ''}
     ${tipo === 'arquivo' ? `<label class="campo">Arquivo${a.arquivo_path ? ` <small class="nota">atual: ${esc(a.arquivo_path.split('/').pop())}</small>` : ''}<input name="arquivo" type="file" ${a.arquivo_path ? '' : 'required'}></label>` : ''}
-    <div class="campo">${textoLongo ? 'Conteúdo' : 'Descrição'}<div id="ed-descricao"></div></div>
+    ${extra}
+    <div class="campo">${textoLongo ? 'Conteúdo' : tipo === 'escolha' ? 'Pergunta' : tipo === 'livro' ? 'Apresentação do livro' : 'Descrição'}<div id="ed-descricao"></div></div>
     ${prazo ? `<div class="duas"><label class="campo">Data de entrega<input name="entrega_ate" type="datetime-local" value="${paraInputData(a.entrega_ate)}"></label><label class="campo">Nota máxima<input name="nota_maxima" type="number" min="1" step="0.5" value="${a.nota_maxima ?? 10}"></label></div>` : ''}
     <div class="duas"><label class="campo">Disponível a partir de<input name="abre_em" type="datetime-local" value="${paraInputData(a.abre_em)}"></label>
     <label class="campo">Acompanhamento de conclusão<select name="conclusao">${opcoesConclusao.map(([v, l]) => `<option value="${v}" ${a.conclusao === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -219,15 +262,35 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
 
   const editor = criarEditor(document.getElementById('ed-descricao'), a.descricao || '', { cursoId, altura: textoLongo ? 260 : 110 });
   const f = document.getElementById('form-ed');
+
+  // Livro: um editor por capítulo
+  const capitulos = [];
+  const novoCapitulo = (c = { titulo: '', conteudo: '' }) => {
+    const caixa = document.createElement('div');
+    caixa.className = 'capitulo';
+    caixa.innerHTML = `<div class="cab-capitulo"><input placeholder="Título do capítulo" value="${esc(c.titulo)}" aria-label="Título do capítulo"><button type="button" class="mini" data-remover-cap aria-label="Remover capítulo">×</button></div><div class="ed-cap"></div>`;
+    document.getElementById('capitulos').appendChild(caixa);
+    const item = { caixa, editor: criarEditor(caixa.querySelector('.ed-cap'), c.conteudo, { cursoId, altura: 140 }) };
+    capitulos.push(item);
+    caixa.querySelector('[data-remover-cap]').onclick = () => { caixa.remove(); capitulos.splice(capitulos.indexOf(item), 1); };
+  };
+  if (tipo === 'livro') { (cfg.capitulos?.length ? cfg.capitulos : [{ titulo: 'Capítulo 1', conteudo: '' }]).forEach(novoCapitulo); }
+
   const det = document.getElementById('deteccao');
   const detectar = () => {
     if (!det) return;
     const u = f.elements.url.value.trim();
-    det.textContent = !u ? '' : incorporarVideo(u) ? 'Vídeo reconhecido: será exibido no player dentro do curso.' : (tipo === 'video' ? 'Não reconheci como vídeo; vai abrir como link externo.' : 'Link externo: abre em nova aba.');
+    if (!u) { det.textContent = ''; return; }
+    if (tipo === 'h5p') { det.textContent = incorporarH5P(u) ? 'Link do H5P reconhecido.' : 'Use o link de incorporação (embed) do h5p.com, h5p.org ou Lumi.'; return; }
+    if (tipo === 'videoconferencia') { det.textContent = /meet\.google|zoom\.us|teams\.microsoft|teams\.live/.test(u) ? 'Sala reconhecida.' : 'Link aceito; confira se é o link da sala.'; return; }
+    det.textContent = incorporarVideo(u) ? 'Vídeo reconhecido: será exibido no player dentro do curso.' : (tipo === 'video' ? 'Não reconheci como vídeo; vai abrir como link externo.' : 'Link externo: abre em nova aba.');
   };
   f.elements.url?.addEventListener('input', detectar); detectar();
   let irParaQuestoes = false;
-  janela().onclick = (e) => { if (e.target.closest('[data-questoes]')) irParaQuestoes = true; };
+  janela().onclick = (e) => {
+    if (e.target.closest('[data-questoes]')) irParaQuestoes = true;
+    if (e.target.closest('[data-capitulo="novo"]')) novoCapitulo({ titulo: `Capítulo ${capitulos.length + 1}`, conteudo: '' });
+  };
 
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -235,33 +298,61 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
     const el = f.elements;
     const dados = {
       titulo: el.titulo.value.trim(), descricao: editor.valor() || null, visivel: el.visivel.checked,
-      conclusao: el.conclusao.value, abre_em: deInputData(el.abre_em.value)
+      conclusao: el.conclusao.value, abre_em: deInputData(el.abre_em.value), config: { ...cfg }
     };
     if (!dados.titulo) { erro.textContent = 'Dê um nome à atividade.'; return; }
     if (textoLongo && !dados.descricao) { erro.textContent = 'Escreva o conteúdo.'; return; }
     if (usaUrl) {
       dados.url = el.url.value.trim();
-      const v = incorporarVideo(dados.url);
-      dados.tipo = v ? 'video' : 'url';
-      dados.provedor_midia = /youtu/.test(dados.url) ? 'youtube' : /vimeo/.test(dados.url) ? 'vimeo' : /drive\.google/.test(dados.url) ? 'drive' : 'externo';
+      if (tipo === 'url' || tipo === 'video') {
+        dados.tipo = incorporarVideo(dados.url) ? 'video' : 'url';
+        dados.provedor_midia = /youtu/.test(dados.url) ? 'youtube' : /vimeo/.test(dados.url) ? 'vimeo' : /drive\.google/.test(dados.url) ? 'drive' : 'externo';
+      }
+      if (tipo === 'h5p' && !incorporarH5P(dados.url)) { erro.textContent = 'Use o link de incorporação do h5p.com, h5p.org ou Lumi.'; return; }
+    }
+    if (tipo === 'videoconferencia') {
+      if (!el.inicio.value) { erro.textContent = 'Informe o início da aula.'; return; }
+      dados.config = { ...dados.config, inicio: deInputData(el.inicio.value), duracao: Number(el.duracao.value) || 60 };
+    }
+    if (tipo === 'escolha') {
+      const opcoes = linhas(el.opcoes.value);
+      if (opcoes.length < 2) { erro.textContent = 'Informe pelo menos duas opções.'; return; }
+      if (!dados.descricao) { erro.textContent = 'Escreva a pergunta.'; return; }
+      dados.config = { ...dados.config, opcoes, resultado: el.resultado.value, mudar: el.mudar.checked };
+    }
+    if (tipo === 'livro') {
+      const caps = capitulos.map((c) => ({ titulo: c.caixa.querySelector('input').value.trim(), conteudo: c.editor.valor() })).filter((c) => c.titulo || c.conteudo);
+      if (!caps.length) { erro.textContent = 'Adicione pelo menos um capítulo.'; return; }
+      dados.config = { ...dados.config, capitulos: caps.map((c, i) => ({ titulo: c.titulo || `Capítulo ${i + 1}`, conteudo: c.conteudo })) };
     }
     if (prazo) { dados.entrega_ate = deInputData(el.entrega_ate.value); dados.nota_maxima = Number(el.nota_maxima.value) || 10; }
     const botoes = f.querySelectorAll('button'); botoes.forEach((x) => { x.disabled = true; });
-    if (tipo === 'arquivo' && el.arquivo.files[0]) {
-      const arq = el.arquivo.files[0];
-      if (arq.size > 50 * 1024 * 1024) { erro.textContent = 'O arquivo passa de 50 MB.'; botoes.forEach((x) => { x.disabled = false; }); return; }
-      const caminho = `${cursoId}/${Date.now()}-${nomeArquivo(arq.name)}`;
+    const liberar = () => botoes.forEach((x) => { x.disabled = false; });
+    const enviar = async (arq, pasta = '') => {
+      if (arq.size > 50 * 1024 * 1024) throw new Error(`${arq.name} passa de 50 MB.`);
+      const caminho = `${cursoId}/${pasta}${Date.now()}-${nomeArquivo(arq.name)}`;
       const { error: eUp } = await sb.storage.from('lms-conteudo').upload(caminho, arq, { contentType: arq.type || undefined });
-      if (eUp) { erro.textContent = 'Falha no envio do arquivo: ' + eUp.message; botoes.forEach((x) => { x.disabled = false; }); return; }
-      dados.arquivo_path = caminho;
-    }
+      if (eUp) throw new Error(`Falha no envio de ${arq.name}: ${eUp.message}`);
+      return { nome: arq.name, caminho, tamanho: arq.size };
+    };
+    try {
+      if (tipo === 'arquivo' && el.arquivo.files[0]) dados.arquivo_path = (await enviar(el.arquivo.files[0])).caminho;
+      if (tipo === 'pasta') {
+        const mantidos = (cfg.arquivos || []).filter((x, i) => el[`manter-${i}`]?.checked);
+        const novos = [];
+        for (const arq of el.arquivos.files) { erro.textContent = `Enviando ${arq.name}…`; novos.push(await enviar(arq, 'pasta/')); }
+        dados.config = { ...dados.config, arquivos: [...mantidos, ...novos] };
+        if (!dados.config.arquivos.length) throw new Error('Adicione pelo menos um arquivo à pasta.');
+        erro.textContent = '';
+      }
+    } catch (x) { erro.textContent = x.message; liberar(); return; }
     let novoId = id;
     if (id) {
-      if (!await executar(sb.from('atividades').update(dados).eq('id', id), 'Atividade salva')) { botoes.forEach((x) => { x.disabled = false; }); return; }
+      if (!await executar(sb.from('atividades').update(dados).eq('id', id), 'Atividade salva')) { liberar(); return; }
     } else {
       const { data: ult } = await sb.from('atividades').select('ordem').eq('topico_id', topicoId).order('ordem', { ascending: false }).limit(1);
       const { data: nova, error: eIns } = await sb.from('atividades').insert({ ...dados, tipo: dados.tipo || tipo, curso_id: cursoId, topico_id: topicoId, ordem: (ult?.[0]?.ordem || 0) + 1 }).select('id').single();
-      if (eIns) { erro.textContent = eIns.message; botoes.forEach((x) => { x.disabled = false; }); return; }
+      if (eIns) { erro.textContent = eIns.message; liberar(); return; }
       novoId = nova.id; avisar('Atividade adicionada');
     }
     fecharJanela();
