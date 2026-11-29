@@ -1,6 +1,7 @@
 // Inicialização, topo e roteamento por hash.
 import { sb, estado, conectar, carregarInstituicao, carregarSessao } from './supabase.js';
 import { esc, icone, avisar, fecharJanela, iniciais } from './ui.js';
+import { telaQuestoes } from './edicao.js';
 import { telaVitrine, telaCursoPublico, telaEntrar, telaPainel, telaMeusCursos, telaSala, telaAtividade } from './telas.js';
 
 // ---------------------------------------------------------------- Tema (automático → claro → escuro)
@@ -21,7 +22,8 @@ const ROTAS = [
   [/^#\/painel$/, () => telaPainel()],
   [/^#\/meus-cursos$/, () => telaMeusCursos()],
   [/^#\/sala\/([\w-]+)$/, (id) => telaSala(id)],
-  [/^#\/sala\/([\w-]+)\/([\w-]+)$/, (c, a) => telaAtividade(c, a)]
+  [/^#\/sala\/([\w-]+)\/([\w-]+)$/, (c, a) => telaAtividade(c, a)],
+  [/^#\/sala\/([\w-]+)\/([\w-]+)\/questoes$/, (c, a) => estado.sessao ? telaQuestoes(c, a) : (location.hash = '#/entrar')]
 ];
 
 function topo() {

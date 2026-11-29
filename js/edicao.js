@@ -1,0 +1,394 @@
+// Modo de edição do professor (padrão Moodle): tópicos, atividades, configurações do curso e questões.
+import { sb, estado, gestor } from './supabase.js';
+import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, incorporarVideo } from './ui.js';
+
+const app = () => document.getElementById('app');
+const janela = () => document.getElementById('janela');
+
+// ---------------------------------------------------------------- Estado do modo de edição
+export const emEdicao = () => { try { return sessionStorage.getItem('lms-edicao') === '1'; } catch (e) { return false; } };
+export function definirEdicao(ligado) { try { sessionStorage.setItem('lms-edicao', ligado ? '1' : '0'); } catch (e) {} }
+
+const cachePermissao = {};
+export async function podeEditar(cursoId) {
+  if (!estado.sessao) return false;
+  if (gestor()) return true;
+  if (cachePermissao[cursoId] === undefined) {
+    const { data } = await sb.rpc('ensina', { p_curso: cursoId });
+    cachePermissao[cursoId] = !!data;
+  }
+  return cachePermissao[cursoId];
+}
+
+export const chaveEdicao = (ligado) =>
+  `<label class="chave-edicao"><span>Modo de edição</span><button class="chave" role="switch" aria-checked="${ligado}" data-acao="alternar-edicao" aria-label="Modo de edição"></button></label>`;
+
+// ---------------------------------------------------------------- Utilidades
+const paraInputData = (iso) => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const deInputData = (v) => v ? new Date(v).toISOString() : null;
+const linhas = (t) => String(t || '').split('\n').map((l) => l.trim()).filter(Boolean);
+const nomeArquivo = (n) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '-').toLowerCase();
+
+function confirmar(titulo, mensagem, rotulo = 'Excluir') {
+  return new Promise((ok) => {
+    abrirJanela(titulo, `<p style="margin-top:0">${mensagem}</p><div class="acoes"><button class="botao perigo" data-sim="1">${esc(rotulo)}</button><button class="botao secundario" data-nao="1">Cancelar</button></div>`);
+    janela().onclick = (e) => {
+      if (e.target.closest('[data-sim]')) { fecharJanela(); ok(true); }
+      else if (e.target.closest('[data-nao],[data-fechar]')) { fecharJanela(); ok(false); }
+    };
+  });
+}
+async function executar(promessa, mensagem) {
+  const { error } = await promessa;
+  if (error) { console.error(error); avisar('Não foi possível salvar: ' + error.message); return false; }
+  if (mensagem) avisar(mensagem);
+  return true;
+}
+
+// Tipos oferecidos no seletor "Adicionar uma atividade ou recurso"
+const OFERTA = ['pagina', 'url', 'video', 'arquivo', 'rotulo', 'questionario', 'tarefa', 'forum'];
+const CONCLUSAO_PADRAO = { questionario: 'nota', forum: 'nenhuma', rotulo: 'nenhuma', tarefa: 'manual' };
+const DESCRICAO_TIPO = {
+  pagina: 'Texto de leitura dentro do curso', url: 'Link para um site externo', video: 'YouTube, Vimeo ou Google Drive pela URL',
+  arquivo: 'PDF, apresentação ou planilha', rotulo: 'Texto entre as atividades', questionario: 'Questões com correção automática',
+  tarefa: 'Entrega de trabalho com prazo', forum: 'Discussão entre a turma'
+};
+
+// ---------------------------------------------------------------- Sala em modo de edição
+export async function salaEdicao(cursoId, recarregar) {
+  const { data: curso, error } = await sb.from('cursos')
+    .select('id,nome,formato,visivel,topicos(id,titulo,resumo,ordem,visivel,atividades(id,tipo,titulo,ordem,visivel,conclusao,url,entrega_ate))')
+    .eq('id', cursoId).maybeSingle();
+  if (error || !curso) { app().innerHTML = '<div class="pagina"><div class="vazio">Não foi possível abrir a edição do curso.</div></div>'; return; }
+  const topicos = curso.topicos.sort((a, b) => a.ordem - b.ordem);
+  topicos.forEach((t) => t.atividades.sort((a, b) => a.ordem - b.ordem));
+
+  const ctrl = (acao, id, ic, rotulo, extra = '') => `<button class="mini" data-acao="${acao}" data-id="${id}" ${extra} aria-label="${rotulo}" title="${rotulo}">${ic}</button>`;
+  const seta = (d) => `<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="${d === 'subir' ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+  const olho = (v) => `<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px">${v ? '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 22 12s-1.2 2.1-3.4 4M6.6 6.6C3.9 8.3 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 4.4-1"/>'}</svg>`;
+  const lapis = '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
+  const lixo = '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+
+  app().innerHTML = `<div class="pagina"><div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <span>${esc(curso.nome)}</span></div>
+    <div class="cabecalho-sala"><h1 style="margin:0">${esc(curso.nome)}</h1><div class="acoes">${chaveEdicao(true)}<button class="botao secundario" data-acao="config-curso">Configurações do curso</button></div></div>
+    ${curso.visivel ? '' : '<p class="aviso-oculto">Este curso está oculto para estudantes. Ative "Visível" nas configurações para publicar.</p>'}
+    ${topicos.map((t, i) => `<section class="secao ${t.visivel ? '' : 'oculto'}"><header class="cab-edicao"><span style="flex:1">${esc(t.titulo)}${t.visivel ? '' : ' <span class="selo">Oculto para estudantes</span>'}</span>
+      <span class="controles">${ctrl('editar-topico', t.id, lapis, 'Editar tópico')}${ctrl('ocultar-topico', t.id, olho(!t.visivel), t.visivel ? 'Ocultar tópico' : 'Mostrar tópico')}
+      ${i > 0 ? ctrl('mover-topico', t.id, seta('subir'), 'Mover para cima', 'data-dir="-1"') : ''}${i < topicos.length - 1 ? ctrl('mover-topico', t.id, seta('descer'), 'Mover para baixo', 'data-dir="1"') : ''}${ctrl('excluir-topico', t.id, lixo, 'Excluir tópico')}</span></header>
+      ${t.resumo ? `<div class="resumo">${esc(t.resumo)}</div>` : ''}
+      <div>${t.atividades.map((a, j) => `<div class="atividade ${a.visivel ? '' : 'oculto'}">${iconeAtividade(a.tipo)}<div class="tx"><a href="#/sala/${cursoId}/${a.id}">${esc(a.titulo)}</a><small>${TIPOS[a.tipo]?.[0] || a.tipo}${a.visivel ? '' : ' · Oculto para estudantes'}</small></div>
+        <span class="controles">${a.tipo === 'questionario' ? `<a class="mini texto" href="#/sala/${cursoId}/${a.id}/questoes">Questões</a>` : ''}${ctrl('editar-ativ', a.id, lapis, 'Editar')}${ctrl('ocultar-ativ', a.id, olho(!a.visivel), a.visivel ? 'Ocultar' : 'Mostrar')}
+        ${j > 0 ? ctrl('mover-ativ', a.id, seta('subir'), 'Mover para cima', `data-dir="-1" data-topico="${t.id}"`) : ''}${j < t.atividades.length - 1 ? ctrl('mover-ativ', a.id, seta('descer'), 'Mover para baixo', `data-dir="1" data-topico="${t.id}"`) : ''}${ctrl('excluir-ativ', a.id, lixo, 'Excluir')}</span></div>`).join('')}</div>
+      <button class="adicionar" data-acao="nova-ativ" data-id="${t.id}">+ Adicionar uma atividade ou recurso</button></section>`).join('')}
+    <button class="adicionar largo" data-acao="novo-topico">+ Adicionar tópico</button></div>`;
+
+  const acharTopico = (id) => topicos.find((t) => t.id === id);
+  const acharAtiv = (id) => topicos.flatMap((t) => t.atividades.map((a) => ({ ...a, topico: t }))).find((a) => a.id === id);
+  const trocar = async (tabela, a, b) => {
+    // troca a ordem de dois itens vizinhos
+    await sb.from(tabela).update({ ordem: b.ordem === a.ordem ? a.ordem + 1 : b.ordem }).eq('id', a.id);
+    await sb.from(tabela).update({ ordem: a.ordem }).eq('id', b.id);
+  };
+
+  app().onclick = async (e) => {
+    const b = e.target.closest('[data-acao]');
+    if (!b) return;
+    const { acao, id } = b.dataset;
+    if (acao === 'alternar-edicao') { definirEdicao(false); recarregar(); return; }
+    if (acao === 'config-curso') { configurarCurso(cursoId, () => salaEdicao(cursoId, recarregar)); return; }
+    if (acao === 'novo-topico') {
+      const ordem = Math.max(0, ...topicos.map((t) => t.ordem)) + 1;
+      if (await executar(sb.from('topicos').insert({ curso_id: cursoId, titulo: `Tópico ${ordem}`, ordem }), 'Tópico adicionado')) salaEdicao(cursoId, recarregar);
+      return;
+    }
+    if (acao === 'editar-topico') { editarTopico(acharTopico(id), () => salaEdicao(cursoId, recarregar)); return; }
+    if (acao === 'ocultar-topico') { const t = acharTopico(id); if (await executar(sb.from('topicos').update({ visivel: !t.visivel }).eq('id', id), t.visivel ? 'Tópico oculto para estudantes' : 'Tópico visível')) salaEdicao(cursoId, recarregar); return; }
+    if (acao === 'mover-topico') { const i = topicos.findIndex((t) => t.id === id); await trocar('topicos', topicos[i], topicos[i + Number(b.dataset.dir)]); salaEdicao(cursoId, recarregar); return; }
+    if (acao === 'excluir-topico') {
+      const t = acharTopico(id);
+      if (await confirmar('Excluir tópico', `O tópico <b>${esc(t.titulo)}</b> e suas ${t.atividades.length} atividade(s) serão excluídos, junto com notas e conclusões dos alunos. Isso não pode ser desfeito.`))
+        if (await executar(sb.from('topicos').delete().eq('id', id), 'Tópico excluído')) salaEdicao(cursoId, recarregar);
+      return;
+    }
+    if (acao === 'nova-ativ') { escolherTipo(cursoId, id, () => salaEdicao(cursoId, recarregar)); return; }
+    if (acao === 'editar-ativ') { const a = acharAtiv(id); formularioAtividade(cursoId, a.topico.id, a.tipo, id, () => salaEdicao(cursoId, recarregar)); return; }
+    if (acao === 'ocultar-ativ') { const a = acharAtiv(id); if (await executar(sb.from('atividades').update({ visivel: !a.visivel }).eq('id', id), a.visivel ? 'Oculto para estudantes' : 'Visível para estudantes')) salaEdicao(cursoId, recarregar); return; }
+    if (acao === 'mover-ativ') { const lista = acharTopico(b.dataset.topico).atividades; const i = lista.findIndex((a) => a.id === id); await trocar('atividades', lista[i], lista[i + Number(b.dataset.dir)]); salaEdicao(cursoId, recarregar); return; }
+    if (acao === 'excluir-ativ') {
+      const a = acharAtiv(id);
+      if (await confirmar('Excluir atividade', `<b>${esc(a.titulo)}</b> será excluída, junto com notas, tentativas e conclusões dos alunos. Isso não pode ser desfeito.`))
+        if (await executar(sb.from('atividades').delete().eq('id', id), 'Atividade excluída')) salaEdicao(cursoId, recarregar);
+    }
+  };
+}
+
+function editarTopico(t, depois) {
+  abrirJanela('Editar tópico', `<form id="form-ed"><label class="campo">Nome<input name="titulo" required value="${esc(t.titulo)}"></label>
+    <label class="campo">Resumo<textarea name="resumo" rows="3">${esc(t.resumo || '')}</textarea></label>
+    <label class="caixa"><input type="checkbox" name="visivel" ${t.visivel ? 'checked' : ''}> Visível para estudantes</label>
+    <div class="acoes"><button class="botao">Salvar</button><button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
+  const f = document.getElementById('form-ed');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const dados = { titulo: f.elements.titulo.value.trim(), resumo: f.elements.resumo.value.trim() || null, visivel: f.elements.visivel.checked };
+    if (!dados.titulo) return;
+    if (await executar(sb.from('topicos').update(dados).eq('id', t.id), 'Tópico salvo')) { fecharJanela(); depois(); }
+  };
+}
+
+function escolherTipo(cursoId, topicoId, depois) {
+  abrirJanela('Adicionar uma atividade ou recurso', `<div class="seletor">${OFERTA.map((k) => `<button data-tipo="${k}">${iconeAtividade(k, 48)}<b>${TIPOS[k][0]}</b><small>${DESCRICAO_TIPO[k]}</small></button>`).join('')}</div>`);
+  janela().onclick = (e) => {
+    const b = e.target.closest('[data-tipo]');
+    if (b) formularioAtividade(cursoId, topicoId, b.dataset.tipo, null, depois);
+  };
+}
+
+// ---------------------------------------------------------------- Formulário de atividade
+async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
+  let a = { titulo: '', descricao: '', url: '', visivel: true, conclusao: CONCLUSAO_PADRAO[tipo] || 'visualizar', nota_maxima: 10 };
+  if (id) {
+    const { data } = await sb.from('atividades').select('*').eq('id', id).single();
+    a = data; tipo = data.tipo;
+  }
+  const usaUrl = ['url', 'video'].includes(tipo);
+  const prazo = ['tarefa', 'questionario'].includes(tipo);
+  const textoLongo = ['pagina', 'rotulo'].includes(tipo);
+  const opcoesConclusao = [['nenhuma', 'Não indicar conclusão'], ['visualizar', 'Estudantes devem visualizar'], ['manual', 'Estudantes marcam como concluída'], ...(tipo === 'questionario' ? [['nota', 'Estudantes devem receber nota']] : [])];
+  abrirJanela(`${id ? 'Editar' : 'Adicionar'}: ${TIPOS[tipo][0]}`, `<form id="form-ed">
+    <label class="campo">Nome<input name="titulo" required value="${esc(a.titulo)}"></label>
+    ${usaUrl ? `<label class="campo">URL${tipo === 'video' ? ' do vídeo' : ''}<input name="url" type="url" required placeholder="https://" value="${esc(a.url || '')}"></label><p class="nota" id="deteccao" style="margin:-8px 0 12px"></p>` : ''}
+    ${tipo === 'arquivo' ? `<label class="campo">Arquivo${a.arquivo_path ? ` <small class="nota">atual: ${esc(a.arquivo_path.split('/').pop())}</small>` : ''}<input name="arquivo" type="file" ${a.arquivo_path ? '' : 'required'}></label>` : ''}
+    <label class="campo">${textoLongo ? 'Conteúdo' : 'Descrição'}<textarea name="descricao" rows="${textoLongo ? 8 : 3}" ${textoLongo ? 'required' : ''}>${esc(a.descricao || '')}</textarea></label>
+    ${prazo ? `<div class="duas"><label class="campo">Data de entrega<input name="entrega_ate" type="datetime-local" value="${paraInputData(a.entrega_ate)}"></label><label class="campo">Nota máxima<input name="nota_maxima" type="number" min="1" step="0.5" value="${a.nota_maxima ?? 10}"></label></div>` : ''}
+    <div class="duas"><label class="campo">Disponível a partir de<input name="abre_em" type="datetime-local" value="${paraInputData(a.abre_em)}"></label>
+    <label class="campo">Acompanhamento de conclusão<select name="conclusao">${opcoesConclusao.map(([v, l]) => `<option value="${v}" ${a.conclusao === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <label class="caixa"><input type="checkbox" name="visivel" ${a.visivel ? 'checked' : ''}> Mostrar na página do curso</label>
+    <p class="erro" id="erro-ed"></p>
+    <div class="acoes"><button class="botao" id="salvar-ed">${id ? 'Salvar' : 'Salvar e voltar ao curso'}</button>${!id && tipo === 'questionario' ? '<button class="botao secundario" data-questoes="1">Salvar e montar questões</button>' : ''}<button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
+
+  const f = document.getElementById('form-ed');
+  const det = document.getElementById('deteccao');
+  const detectar = () => {
+    if (!det) return;
+    const u = f.elements.url.value.trim();
+    det.textContent = !u ? '' : incorporarVideo(u) ? 'Vídeo reconhecido: será exibido no player dentro do curso.' : (tipo === 'video' ? 'Não reconheci como vídeo; vai abrir como link externo.' : 'Link externo: abre em nova aba.');
+  };
+  f.elements.url?.addEventListener('input', detectar); detectar();
+  let irParaQuestoes = false;
+  janela().onclick = (e) => { if (e.target.closest('[data-questoes]')) irParaQuestoes = true; };
+
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const erro = document.getElementById('erro-ed');
+    const el = f.elements;
+    const dados = {
+      titulo: el.titulo.value.trim(), descricao: el.descricao.value.trim() || null, visivel: el.visivel.checked,
+      conclusao: el.conclusao.value, abre_em: deInputData(el.abre_em.value)
+    };
+    if (!dados.titulo) { erro.textContent = 'Dê um nome à atividade.'; return; }
+    if (usaUrl) {
+      dados.url = el.url.value.trim();
+      const v = incorporarVideo(dados.url);
+      dados.tipo = v ? 'video' : 'url';
+      dados.provedor_midia = /youtu/.test(dados.url) ? 'youtube' : /vimeo/.test(dados.url) ? 'vimeo' : /drive\.google/.test(dados.url) ? 'drive' : 'externo';
+    }
+    if (prazo) { dados.entrega_ate = deInputData(el.entrega_ate.value); dados.nota_maxima = Number(el.nota_maxima.value) || 10; }
+    const botoes = f.querySelectorAll('button'); botoes.forEach((x) => { x.disabled = true; });
+    if (tipo === 'arquivo' && el.arquivo.files[0]) {
+      const arq = el.arquivo.files[0];
+      if (arq.size > 50 * 1024 * 1024) { erro.textContent = 'O arquivo passa de 50 MB.'; botoes.forEach((x) => { x.disabled = false; }); return; }
+      const caminho = `${cursoId}/${Date.now()}-${nomeArquivo(arq.name)}`;
+      const { error: eUp } = await sb.storage.from('lms-conteudo').upload(caminho, arq, { contentType: arq.type || undefined });
+      if (eUp) { erro.textContent = 'Falha no envio do arquivo: ' + eUp.message; botoes.forEach((x) => { x.disabled = false; }); return; }
+      dados.arquivo_path = caminho;
+    }
+    let novoId = id;
+    if (id) {
+      if (!await executar(sb.from('atividades').update(dados).eq('id', id), 'Atividade salva')) { botoes.forEach((x) => { x.disabled = false; }); return; }
+    } else {
+      const { data: ult } = await sb.from('atividades').select('ordem').eq('topico_id', topicoId).order('ordem', { ascending: false }).limit(1);
+      const { data: nova, error: eIns } = await sb.from('atividades').insert({ ...dados, tipo: dados.tipo || tipo, curso_id: cursoId, topico_id: topicoId, ordem: (ult?.[0]?.ordem || 0) + 1 }).select('id').single();
+      if (eIns) { erro.textContent = eIns.message; botoes.forEach((x) => { x.disabled = false; }); return; }
+      novoId = nova.id; avisar('Atividade adicionada');
+    }
+    fecharJanela();
+    if (irParaQuestoes) location.hash = `#/sala/${cursoId}/${novoId}/questoes`; else depois();
+  };
+}
+
+// ---------------------------------------------------------------- Configurações do curso
+export async function configurarCurso(cursoId, depois) {
+  const [{ data: c }, { data: categorias }] = await Promise.all([
+    sb.from('cursos').select('*,formas_ingresso(metodo,ativo,codigo_convite)').eq('id', cursoId).single(),
+    sb.from('categorias').select('id,nome').eq('instituicao_id', estado.instituicao.id).order('ordem')
+  ]);
+  const ing = Object.fromEntries((c.formas_ingresso || []).map((f) => [f.metodo, f]));
+  const metodos = [['manual', 'Matrícula manual'], ['autoinscricao', 'Autoinscrição (gratuito)'], ['convite', 'Código de convite'], ['compra', 'Compra online']];
+  abrirJanela('Configurações do curso', `<form id="form-ed">
+    <label class="campo">Nome do curso<input name="nome" required value="${esc(c.nome)}"></label>
+    <div class="duas"><label class="campo">Categoria<select name="categoria_id"><option value="">Sem categoria</option>${(categorias || []).map((k) => `<option value="${k.id}" ${k.id === c.categoria_id ? 'selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label>
+    <label class="campo">Formato<select name="formato"><option value="blocos" ${c.formato === 'blocos' ? 'selected' : ''}>Blocos</option><option value="topicos" ${c.formato === 'topicos' ? 'selected' : ''}>Tópicos</option></select></label></div>
+    <label class="campo">Resumo (aparece no card)<input name="resumo" value="${esc(c.resumo || '')}"></label>
+    <label class="campo">Sobre o curso<textarea name="descricao" rows="4">${esc(c.descricao || '')}</textarea></label>
+    <label class="campo">O que o aluno vai aprender <small class="nota">um item por linha</small><textarea name="aprendizados" rows="4">${esc((c.aprendizados || []).join('\n'))}</textarea></label>
+    <label class="campo">Imagem do banner (URL)<input name="banner_path" type="url" placeholder="https://" value="${esc(c.banner_path || '')}"></label>
+    <div class="duas"><label class="campo">Carga horária (h)<input name="carga_horaria" type="number" min="0" value="${c.carga_horaria ?? ''}"></label>
+    <label class="campo">Dias de acesso <small class="nota">vazio = sem prazo</small><input name="dias_acesso" type="number" min="1" value="${c.dias_acesso ?? ''}"></label></div>
+    <div class="duas"><label class="campo">Preço (R$)<input name="preco" type="number" min="0" step="0.01" value="${c.preco ?? 0}"></label>
+    <label class="campo">Parcelas máximas<input name="parcelas_max" type="number" min="1" max="12" value="${c.parcelas_max ?? 12}"></label></div>
+    <fieldset class="grupo"><legend>Formas de ingresso</legend>${metodos.map(([m, l]) => `<label class="caixa"><input type="checkbox" name="ing-${m}" ${ing[m]?.ativo ? 'checked' : ''}> ${l}${m === 'convite' && ing[m]?.codigo_convite ? ` <b>· ${esc(ing[m].codigo_convite)}</b>` : ''}</label>`).join('')}</fieldset>
+    <fieldset class="grupo"><legend>Publicação</legend>
+      <label class="caixa"><input type="checkbox" name="visivel" ${c.visivel ? 'checked' : ''}> Visível para estudantes</label>
+      <label class="caixa"><input type="checkbox" name="na_vitrine" ${c.na_vitrine ? 'checked' : ''}> Mostrar na vitrine pública</label>
+      <label class="caixa"><input type="checkbox" name="destaque" ${c.destaque ? 'checked' : ''}> Destacar no catálogo</label></fieldset>
+    <p class="erro" id="erro-ed"></p>
+    <div class="acoes"><button class="botao">Salvar</button><button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
+  const f = document.getElementById('form-ed');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const el = f.elements;
+    const num = (v) => v === '' ? null : Number(v);
+    const dados = {
+      nome: el.nome.value.trim(), categoria_id: el.categoria_id.value || null, formato: el.formato.value,
+      resumo: el.resumo.value.trim() || null, descricao: el.descricao.value.trim() || null, aprendizados: linhas(el.aprendizados.value),
+      banner_path: el.banner_path.value.trim() || null, carga_horaria: num(el.carga_horaria.value), dias_acesso: num(el.dias_acesso.value),
+      preco: Number(el.preco.value) || 0, parcelas_max: Number(el.parcelas_max.value) || 1,
+      visivel: el.visivel.checked, na_vitrine: el.na_vitrine.checked, destaque: el.destaque.checked
+    };
+    const erro = document.getElementById('erro-ed');
+    if (!dados.nome) { erro.textContent = 'Dê um nome ao curso.'; return; }
+    if (el['ing-compra'].checked && !dados.preco) { erro.textContent = 'Para vender, informe um preço maior que zero.'; return; }
+    if (el['ing-autoinscricao'].checked && dados.preco) { erro.textContent = 'Autoinscrição é para curso gratuito. Zere o preço ou use Compra online.'; return; }
+    if (!await executar(sb.from('cursos').update(dados).eq('id', cursoId))) return;
+    const formas = metodos.map(([m]) => ({
+      curso_id: cursoId, metodo: m, ativo: el['ing-' + m].checked,
+      ...(m === 'convite' ? { codigo_convite: ing.convite?.codigo_convite || Math.random().toString(36).slice(2, 8).toUpperCase() } : {})
+    }));
+    if (!await executar(sb.from('formas_ingresso').upsert(formas, { onConflict: 'curso_id,metodo' }), 'Configurações salvas')) return;
+    fecharJanela(); depois();
+  };
+}
+
+// ---------------------------------------------------------------- Novo curso (admin e coordenador)
+export async function novoCurso() {
+  const { data: categorias } = await sb.from('categorias').select('id,nome').eq('instituicao_id', estado.instituicao.id).order('ordem');
+  abrirJanela('Novo curso', `<form id="form-ed"><label class="campo">Nome do curso<input name="nome" required></label>
+    <div class="duas"><label class="campo">Categoria<select name="categoria_id"><option value="">Sem categoria</option>${(categorias || []).map((k) => `<option value="${k.id}">${esc(k.nome)}</option>`).join('')}</select></label>
+    <label class="campo">Formato<select name="formato"><option value="blocos">Blocos</option><option value="topicos">Tópicos</option></select></label></div>
+    <p class="nota">O curso nasce oculto. Monte o conteúdo e publique nas configurações.</p>
+    <div class="acoes"><button class="botao">Criar curso</button><button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
+  const f = document.getElementById('form-ed');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const nome = f.elements.nome.value.trim();
+    if (!nome) return;
+    const { data: c, error } = await sb.from('cursos').insert({
+      instituicao_id: estado.instituicao.id, nome, categoria_id: f.elements.categoria_id.value || null,
+      formato: f.elements.formato.value, criado_por: estado.usuario.id, visivel: false
+    }).select('id').single();
+    if (error) { avisar('Não foi possível criar: ' + error.message); return; }
+    await sb.from('topicos').insert([{ curso_id: c.id, titulo: 'Geral', ordem: 0 }, { curso_id: c.id, titulo: 'Tópico 1', ordem: 1 }]);
+    await sb.from('formas_ingresso').insert({ curso_id: c.id, metodo: 'manual' });
+    fecharJanela(); definirEdicao(true); avisar('Curso criado');
+    location.hash = `#/sala/${c.id}`;
+  };
+}
+
+// ---------------------------------------------------------------- Editor de questões
+const TIPOS_Q = { multipla: 'Múltipla escolha', verdadeiro_falso: 'Verdadeiro ou falso', selecao: 'Várias corretas', numerica: 'Numérica', texto: 'Resposta curta', ordenar: 'Ordenar palavras' };
+
+function gabarito(q) {
+  const alts = q.alternativas || [];
+  if (q.tipo === 'multipla' || q.tipo === 'verdadeiro_falso') return alts[q.correta] ?? '—';
+  if (q.tipo === 'selecao') return (q.corretas || []).map((i) => alts[i]).join(', ');
+  return q.resposta_texto || '—';
+}
+
+export async function telaQuestoes(cursoId, atividadeId) {
+  if (!await podeEditar(cursoId)) { app().innerHTML = '<div class="pagina"><div class="vazio">Só quem ensina este curso pode editar as questões.</div></div>'; return; }
+  const [{ data: a }, { data: qs, error }] = await Promise.all([
+    sb.from('atividades').select('id,titulo,cursos(nome)').eq('id', atividadeId).single(),
+    sb.from('questoes').select('*').eq('atividade_id', atividadeId).order('ordem').order('id')
+  ]);
+  if (error) { app().innerHTML = `<div class="pagina"><div class="vazio">${esc(error.message)}</div></div>`; return; }
+  const total = qs.reduce((s, q) => s + Number(q.valor), 0);
+  app().innerHTML = `<div class="pagina"><div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <a href="#/sala/${cursoId}">${esc(a.cursos?.nome)}</a> / <a href="#/sala/${cursoId}/${atividadeId}">${esc(a.titulo)}</a> / <span>Questões</span></div>
+    <div class="cabecalho-sala"><h1 style="margin:0">Questões: ${esc(a.titulo)}</h1><div class="acoes"><button class="botao" data-acao="nova-q">+ Adicionar questão</button><a class="botao secundario" href="#/sala/${cursoId}/${atividadeId}">Pré-visualizar</a></div></div>
+    <p class="nota">${qs.length} questão(ões) · total de ${String(total).replace('.', ',')} ponto(s). A nota do aluno é proporcional aos pontos.</p>
+    ${qs.length ? qs.map((q, i) => `<div class="questao"><div class="info"><b>Questão ${i + 1}</b>${TIPOS_Q[q.tipo] || q.tipo}<br>Vale ${String(q.valor).replace('.', ',')}</div>
+      <div class="corpo-q"><p class="enunciado">${esc(q.enunciado)}</p><p class="nota" style="margin:0">Resposta: <b>${esc(gabarito(q))}</b></p>
+      <div class="acoes" style="margin-top:10px"><button class="botao secundario mini-b" data-acao="editar-q" data-id="${q.id}">Editar</button>${i > 0 ? `<button class="botao secundario mini-b" data-acao="mover-q" data-id="${q.id}" data-dir="-1">Subir</button>` : ''}${i < qs.length - 1 ? `<button class="botao secundario mini-b" data-acao="mover-q" data-id="${q.id}" data-dir="1">Descer</button>` : ''}<button class="botao secundario mini-b" data-acao="excluir-q" data-id="${q.id}">Excluir</button></div></div></div>`).join('')
+      : '<div class="vazio">Nenhuma questão ainda. Clique em "Adicionar questão".</div>'}</div>`;
+
+  const recarregar = () => telaQuestoes(cursoId, atividadeId);
+  app().onclick = async (e) => {
+    const b = e.target.closest('[data-acao]');
+    if (!b) return;
+    const q = qs.find((x) => x.id === b.dataset.id);
+    if (b.dataset.acao === 'nova-q') formularioQuestao(atividadeId, null, qs.length + 1, recarregar);
+    if (b.dataset.acao === 'editar-q') formularioQuestao(atividadeId, q, q.ordem, recarregar);
+    if (b.dataset.acao === 'mover-q') {
+      const i = qs.indexOf(q), o = qs[i + Number(b.dataset.dir)];
+      await sb.from('questoes').update({ ordem: i + 1 + Number(b.dataset.dir) }).eq('id', q.id);
+      await sb.from('questoes').update({ ordem: i + 1 }).eq('id', o.id);
+      recarregar();
+    }
+    if (b.dataset.acao === 'excluir-q' && await confirmar('Excluir questão', 'A questão será excluída. Tentativas já feitas mantêm a nota registrada.'))
+      if (await executar(sb.from('questoes').delete().eq('id', q.id), 'Questão excluída')) recarregar();
+  };
+}
+
+function formularioQuestao(atividadeId, q, ordem, depois) {
+  const v = q || { tipo: 'multipla', enunciado: '', alternativas: [], correta: 0, corretas: [], resposta_texto: '', valor: 1, explicacao: '', dica: '' };
+  const desenhar = (tipo) => {
+    const alts = (v.alternativas || []).join('\n');
+    if (tipo === 'multipla') return `<label class="campo">Alternativas <small class="nota">uma por linha</small><textarea name="alternativas" rows="5" required>${esc(alts)}</textarea></label>
+      <label class="campo">Número da alternativa correta<input name="correta" type="number" min="1" required value="${(v.correta ?? 0) + 1}"></label>`;
+    if (tipo === 'selecao') return `<label class="campo">Alternativas <small class="nota">uma por linha</small><textarea name="alternativas" rows="5" required>${esc(alts)}</textarea></label>
+      <label class="campo">Números das corretas <small class="nota">ex.: 1, 3</small><input name="corretas" required value="${(v.corretas || []).map((i) => i + 1).join(', ')}"></label>`;
+    if (tipo === 'verdadeiro_falso') return `<label class="campo">Resposta correta<select name="correta"><option value="0" ${v.correta === 0 ? 'selected' : ''}>Verdadeiro</option><option value="1" ${v.correta === 1 ? 'selected' : ''}>Falso</option></select></label>`;
+    const dicaTipo = { numerica: 'Aceita vírgula ou ponto.', texto: 'Maiúsculas, espaços extras e ponto final são ignorados.', ordenar: 'Escreva a frase certa; as palavras aparecem embaralhadas para o aluno.' }[tipo];
+    return `<label class="campo">${tipo === 'ordenar' ? 'Frase correta' : 'Resposta correta'} <small class="nota">${dicaTipo}</small><input name="resposta_texto" required value="${esc(v.resposta_texto || '')}"></label>`;
+  };
+  abrirJanela(q ? 'Editar questão' : 'Nova questão', `<form id="form-ed">
+    <div class="duas"><label class="campo">Tipo<select name="tipo">${Object.entries(TIPOS_Q).map(([k, l]) => `<option value="${k}" ${v.tipo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="campo">Pontos<input name="valor" type="number" min="0.5" step="0.5" value="${v.valor}"></label></div>
+    <label class="campo">Enunciado<textarea name="enunciado" rows="3" required>${esc(v.enunciado)}</textarea></label>
+    <div id="campos-tipo">${desenhar(v.tipo)}</div>
+    <label class="campo">Explicação <small class="nota">mostrada depois da correção</small><textarea name="explicacao" rows="2">${esc(v.explicacao || '')}</textarea></label>
+    <label class="campo">Dica <small class="nota">opcional</small><input name="dica" value="${esc(v.dica || '')}"></label>
+    <p class="erro" id="erro-ed"></p>
+    <div class="acoes"><button class="botao">Salvar questão</button><button type="button" class="botao secundario" data-fechar="1">Cancelar</button></div></form>`);
+  const f = document.getElementById('form-ed');
+  f.elements.tipo.onchange = () => { document.getElementById('campos-tipo').innerHTML = desenhar(f.elements.tipo.value); };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const el = f.elements, tipo = el.tipo.value, erro = document.getElementById('erro-ed');
+    const dados = { tipo, enunciado: el.enunciado.value.trim(), valor: Number(el.valor.value) || 1, explicacao: el.explicacao.value.trim() || null, dica: el.dica.value.trim() || null,
+      alternativas: [], correta: null, corretas: null, resposta_texto: null };
+    if (!dados.enunciado) { erro.textContent = 'Escreva o enunciado.'; return; }
+    if (tipo === 'multipla' || tipo === 'selecao') {
+      dados.alternativas = linhas(el.alternativas.value);
+      if (dados.alternativas.length < 2) { erro.textContent = 'Informe pelo menos duas alternativas.'; return; }
+    }
+    if (tipo === 'multipla') {
+      const n = Number(el.correta.value) - 1;
+      if (!(n >= 0 && n < dados.alternativas.length)) { erro.textContent = `A correta deve ser de 1 a ${dados.alternativas.length}.`; return; }
+      dados.correta = n;
+    } else if (tipo === 'selecao') {
+      const ns = el.corretas.value.split(/[,;\s]+/).filter(Boolean).map((x) => Number(x) - 1);
+      if (!ns.length || ns.some((n) => !(n >= 0 && n < dados.alternativas.length))) { erro.textContent = `Use números de 1 a ${dados.alternativas.length}, separados por vírgula.`; return; }
+      dados.corretas = [...new Set(ns)].sort((x, y) => x - y);
+    } else if (tipo === 'verdadeiro_falso') {
+      dados.alternativas = ['Verdadeiro', 'Falso']; dados.correta = Number(el.correta.value);
+    } else {
+      dados.resposta_texto = el.resposta_texto.value.trim();
+      if (!dados.resposta_texto) { erro.textContent = 'Informe a resposta correta.'; return; }
+      if (tipo === 'ordenar') dados.alternativas = dados.resposta_texto.replace(/[.!?]$/, '').split(/\s+/).sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    }
+    const req = q ? sb.from('questoes').update(dados).eq('id', q.id)
+      : sb.from('questoes').insert({ ...dados, atividade_id: atividadeId, instituicao_id: estado.instituicao.id, ordem });
+    if (await executar(req, 'Questão salva')) { fecharJanela(); depois(); }
+  };
+}

@@ -1,5 +1,6 @@
 // Telas do LMS. Cada tela recebe os parâmetros da rota e escreve em #app.
 import { sb, estado, carregarSessao, gestor } from './supabase.js';
+import { emEdicao, definirEdicao, podeEditar, salaEdicao, chaveEdicao, novoCurso } from './edicao.js';
 import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo } from './ui.js';
 
 const app = () => document.getElementById('app');
@@ -229,7 +230,8 @@ export async function telaMeusCursos() {
   try { cursos = await meusCursos(); } catch (e) { return erroTela(e); }
   const { data: prog } = await sb.from('progresso_curso').select('curso_id,percentual').eq('usuario_id', uid);
   const pct = Object.fromEntries((prog || []).map((p) => [p.curso_id, p.percentual || 0]));
-  app().innerHTML = `<div class="pagina"><div class="trilha-nav">Meus cursos</div><h1>${gestor() ? 'Cursos da instituição' : 'Meus cursos'}</h1>${listaCursos(cursos, pct)}</div>`;
+  app().innerHTML = `<div class="pagina"><div class="trilha-nav">Meus cursos</div><div class="cabecalho-sala"><h1 style="margin:0">${gestor() ? 'Cursos da instituição' : 'Meus cursos'}</h1>${gestor() ? '<button class="botao" id="novo-curso">+ Novo curso</button>' : ''}</div>${listaCursos(cursos, pct)}</div>`;
+  app().onclick = (e) => { if (e.target.closest('#novo-curso')) novoCurso(); };
 }
 
 // ------------------------------------------------------------------ Sala do curso
@@ -260,6 +262,8 @@ function linhaAtividade(a, cursoId, feitas) {
 
 export async function telaSala(id) {
   if (precisaLogin(`#/sala/${id}`)) return;
+  const editor = await podeEditar(id);
+  if (editor && emEdicao()) return salaEdicao(id, () => telaSala(id));
   let d;
   try { d = await dadosSala(id); } catch (e) { return erroTela(e); }
   if (!d) { app().innerHTML = '<div class="pagina"><div class="vazio">Você não tem acesso a este curso.</div></div>'; return; }
@@ -271,6 +275,7 @@ export async function telaSala(id) {
   const blocos = curso.formato === 'blocos';
 
   app().innerHTML = `<div class="pagina"><div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <span>${esc(curso.nome)}</span></div>
+    ${editor ? `<div class="cabecalho-sala" style="justify-content:flex-end;margin-bottom:10px">${chaveEdicao(false)}</div>` : ''}
     <div class="faixa-curso"${curso.banner_path ? ` style="background-image:linear-gradient(90deg,rgba(0,0,0,.6),rgba(0,0,0,.1)),url('${esc(curso.banner_path)}')"` : ''}><h1>${esc(curso.nome)}</h1></div>
     <div class="cartao" style="display:flex;align-items:center;gap:14px"><span style="flex:1"><b>Seu progresso</b><span class="barra"><i style="width:${total}%"></i></span></span><b style="font-size:22px">${total}%</b></div>
     ${blocos ? `${geral ? `<section class="secao"><header>${esc(geral.titulo)}</header>${geral.resumo ? `<div class="resumo">${esc(geral.resumo)}</div>` : ''}<div>${geral.atividades.map((a) => linhaAtividade(a, id, feitas)).join('')}</div></section>` : ''}
@@ -279,6 +284,7 @@ export async function telaSala(id) {
   </div>`;
 
   const aoClicar = async (e) => {
+    if (e.target.closest('[data-acao="alternar-edicao"]')) { definirEdicao(true); telaSala(id); return; }
     const bt = e.target.closest('[data-topico],[data-concluir]');
     if (!bt) return;
     if (bt.dataset.topico) {
