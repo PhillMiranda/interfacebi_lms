@@ -49,8 +49,8 @@ async function executar(promessa, mensagem) {
 // Seletor de atividades no padrão Moodle: [tipo, grupo, descrição, disponível]
 const CATALOGO = [
   ['questionario', 'atividade', 'Questões com correção automática e várias tentativas', true],
-  ['tarefa', 'atividade', 'Entrega de trabalho com prazo (envio de arquivos em breve)', true],
-  ['forum', 'atividade', 'Discussão entre a turma (debates em breve)', true],
+  ['tarefa', 'atividade', 'Envio de arquivos ou texto, com prazo, nota e feedback', true],
+  ['forum', 'atividade', 'Discussões e respostas entre a turma e o professor', true],
   ['escolha', 'atividade', 'Enquete rápida com uma pergunta e opções', true],
   ['videoconferencia', 'atividade', 'Aula ao vivo pelo Meet, Zoom ou Teams com data e hora', true],
   ['h5p', 'atividade', 'Conteúdo interativo do H5P pelo link de incorporação', true],
@@ -88,14 +88,14 @@ export async function salaEdicao(cursoId, recarregar) {
   const lixo = '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 
   app().innerHTML = `<div class="pagina"${curso.cor_destaque ? ` style="--primaria:${esc(curso.cor_destaque)}"` : ''}>${barraEdicao(true)}<div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <span>${esc(curso.nome)}</span></div>
-    <h1>${esc(curso.nome)}</h1>
+    <h1>${esc(curso.nome)}</h1><nav class="nav-curso"><a href="#/sala/${cursoId}" aria-current="page">Curso</a><a href="#/sala/${cursoId}/notas">Notas</a><a href="#/sala/${cursoId}/participantes">Participantes</a></nav>
     ${curso.visivel ? '' : '<p class="aviso-oculto">Este curso está oculto para estudantes. Ative "Visível" nas configurações para publicar.</p>'}
     ${topicos.map((t, i) => `<section class="secao ${t.visivel ? '' : 'oculto'}"><header class="cab-edicao"><span style="flex:1">${esc(t.titulo)}${t.visivel ? '' : ' <span class="selo">Oculto para estudantes</span>'}</span>
       <span class="controles">${ctrl('editar-topico', t.id, lapis, 'Editar tópico')}${ctrl('ocultar-topico', t.id, olho(!t.visivel), t.visivel ? 'Ocultar tópico' : 'Mostrar tópico')}
       ${i > 0 ? ctrl('mover-topico', t.id, seta('subir'), 'Mover para cima', 'data-dir="-1"') : ''}${i < topicos.length - 1 ? ctrl('mover-topico', t.id, seta('descer'), 'Mover para baixo', 'data-dir="1"') : ''}${ctrl('excluir-topico', t.id, lixo, 'Excluir tópico')}</span></header>
       ${t.resumo ? `<div class="resumo conteudo-rico">${htmlSeguro(t.resumo)}</div>` : ''}
       <div>${t.atividades.map((a, j) => `<div class="atividade ${a.visivel ? '' : 'oculto'} ${a.tipo === 'rotulo' ? 'rotulo-ed' : ''}">${a.tipo === 'rotulo' ? `<div class="tx conteudo-rico">${htmlSeguro(a.descricao) || '<p class="nota">Área de texto vazia</p>'}</div>` : `${iconeAtividade(a.tipo)}<div class="tx"><a href="#/sala/${cursoId}/${a.id}">${esc(a.titulo)}</a><small>${TIPOS[a.tipo]?.[0] || a.tipo}${a.visivel ? '' : ' · Oculto para estudantes'}</small></div>`}
-        <span class="controles">${a.tipo === 'questionario' ? `<a class="mini texto" href="#/sala/${cursoId}/${a.id}/questoes">Questões</a>` : ''}${ctrl('editar-ativ', a.id, lapis, 'Editar')}${ctrl('duplicar-ativ', a.id, '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>', 'Duplicar')}${ctrl('ocultar-ativ', a.id, olho(!a.visivel), a.visivel ? 'Ocultar' : 'Mostrar')}
+        <span class="controles">${a.tipo === 'questionario' ? `<a class="mini texto" href="#/sala/${cursoId}/${a.id}/questoes">Questões</a>` : ''}${a.tipo === 'tarefa' ? `<a class="mini texto" href="#/sala/${cursoId}/${a.id}/avaliar">Avaliar</a>` : ''}${ctrl('editar-ativ', a.id, lapis, 'Editar')}${ctrl('duplicar-ativ', a.id, '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>', 'Duplicar')}${ctrl('ocultar-ativ', a.id, olho(!a.visivel), a.visivel ? 'Ocultar' : 'Mostrar')}
         ${j > 0 ? ctrl('mover-ativ', a.id, seta('subir'), 'Mover para cima', `data-dir="-1" data-topico="${t.id}"`) : ''}${j < t.atividades.length - 1 ? ctrl('mover-ativ', a.id, seta('descer'), 'Mover para baixo', `data-dir="1" data-topico="${t.id}"`) : ''}${ctrl('excluir-ativ', a.id, lixo, 'Excluir')}</span></div>`).join('')}</div>
       <button class="adicionar" data-acao="adicionar-conteudo" data-id="${t.id}" data-ordem="${t.ordem}">+ Adicionar conteúdo</button></section>`).join('')}
     <button class="adicionar largo" data-acao="novo-topico">+ Adicionar tópico</button></div>`;
@@ -245,6 +245,11 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
       <label class="caixa" style="align-self:end"><input type="checkbox" name="mudar" ${cfg.mudar !== false ? 'checked' : ''}> Permitir mudar a resposta</label></div>`,
     pasta: `<label class="campo">Arquivos <small class="nota">até 50 MB cada</small><input name="arquivos" type="file" multiple></label>
       ${(cfg.arquivos || []).length ? `<div class="lista-arquivos">${cfg.arquivos.map((x, i) => `<label class="caixa"><input type="checkbox" name="manter-${i}" checked> ${esc(x.nome)}</label>`).join('')}<p class="nota" style="margin:0">Desmarque para remover.</p></div>` : ''}`,
+    tarefa: `<fieldset class="grupo"><legend>Tipos de envio</legend><label class="caixa"><input type="checkbox" name="envio_arquivo" ${cfg.envio_arquivo !== false ? 'checked' : ''}> Envio de arquivos</label>
+      <label class="caixa"><input type="checkbox" name="envio_texto" ${cfg.envio_texto ? 'checked' : ''}> Texto online</label>
+      <label class="campo" style="margin:6px 0 4px">Número máximo de arquivos<input name="max_arquivos" type="number" min="1" max="20" value="${cfg.max_arquivos || 3}"></label></fieldset>
+      <label class="caixa"><input type="checkbox" name="bloquear_atraso" ${cfg.bloquear_atraso ? 'checked' : ''}> Não aceitar envios depois da data de entrega</label>`,
+    forum: `<label class="caixa"><input type="checkbox" name="so_professor" ${cfg.so_professor ? 'checked' : ''}> Só professores abrem discussões (fórum de avisos); estudantes respondem</label>`,
     questionario: `<div class="duas"><label class="campo">Tempo limite (minutos) <small class="nota">0 = sem limite</small><input name="tempo_limite" type="number" min="0" step="1" value="${cfg.tempo_limite || 0}"></label>
       <label class="campo">Tentativas permitidas <small class="nota">0 = ilimitadas</small><input name="tentativas" type="number" min="0" step="1" value="${cfg.tentativas || 0}"></label></div>
       <label class="caixa"><input type="checkbox" name="embaralhar" ${cfg.embaralhar ? 'checked' : ''}> Embaralhar a ordem das questões</label>`,
@@ -315,6 +320,11 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
       }
       if (tipo === 'h5p' && !incorporarH5P(dados.url)) { erro.textContent = 'Use o link de incorporação do h5p.com, h5p.org ou Lumi.'; return; }
     }
+    if (tipo === 'tarefa') {
+      if (!el.envio_arquivo.checked && !el.envio_texto.checked) { erro.textContent = 'Escolha pelo menos um tipo de envio.'; return; }
+      dados.config = { ...dados.config, envio_arquivo: el.envio_arquivo.checked, envio_texto: el.envio_texto.checked, max_arquivos: Math.min(20, Math.max(1, Number(el.max_arquivos.value) || 3)), bloquear_atraso: el.bloquear_atraso.checked };
+    }
+    if (tipo === 'forum') dados.config = { ...dados.config, so_professor: el.so_professor.checked };
     if (tipo === 'questionario') dados.config = { ...dados.config, tempo_limite: Math.max(0, Number(el.tempo_limite.value) || 0), tentativas: Math.max(0, Number(el.tentativas.value) || 0), embaralhar: el.embaralhar.checked };
     if (el.exibicao) dados.config = { ...dados.config, exibicao: el.exibicao.value };
     if (tipo === 'videoconferencia') {

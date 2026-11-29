@@ -1,5 +1,6 @@
 // Telas do LMS. Cada tela recebe os parâmetros da rota e escreve em #app.
 import { sb, estado, carregarSessao, gestor } from './supabase.js';
+import { telaTarefa, telaForum, navCurso } from './atividades.js';
 import { emEdicao, definirEdicao, podeEditar, salaEdicao, barraEdicao, novoCurso } from './edicao.js';
 import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo, incorporarH5P, htmlSeguro } from './ui.js';
 
@@ -280,6 +281,7 @@ export async function telaSala(id) {
 
   app().innerHTML = `<div class="pagina"${curso.cor_destaque ? ` style="--primaria:${esc(curso.cor_destaque)}"` : ''}>${editor ? barraEdicao(false) : ''}<div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <span>${esc(curso.nome)}</span></div>
     <div class="faixa-curso"${curso.banner_path ? ` style="background-image:linear-gradient(90deg,rgba(0,0,0,.6),rgba(0,0,0,.1)),url('${esc(curso.banner_path)}')"` : ''}><h1>${esc(curso.nome)}</h1></div>
+    ${navCurso(id, 'curso', editor)}
     ${avisos.map((v) => `<div class="aviso aviso-${esc(v.estilo)}"><b>${esc(v.titulo)}</b><span>${esc(v.texto || '')}</span>${v.link ? `<a class="botao" href="${esc(v.link)}" target="_blank" rel="noopener">Abrir</a>` : ''}</div>`).join('')}
     ${curso.boas_vindas ? `<section class="cartao conteudo-rico boas-vindas">${htmlSeguro(curso.boas_vindas)}</section>` : ''}
     ${curso.mostrar_progresso ? `<div class="cartao" style="display:flex;align-items:center;gap:14px"><span style="flex:1"><b>Seu progresso</b><span class="barra"><i style="width:${total}%"></i></span></span><b style="font-size:22px">${total}%</b></div>` : ''}
@@ -334,6 +336,8 @@ export async function telaAtividade(cursoId, id) {
   }
   if (a.tipo === 'questionario') return telaQuestionario(cursoId, a);
   if (['livro', 'pasta', 'videoconferencia', 'escolha', 'h5p'].includes(a.tipo)) return telaAtividadeExtra(cursoId, a);
+  if (a.tipo === 'tarefa') return telaTarefa(cursoId, a);
+  if (a.tipo === 'forum') return telaForum(cursoId, a);
   let corpo;
   const embed = incorporarVideo(a.url);
   if (embed) corpo = `<iframe class="video" src="${esc(embed)}" title="${esc(a.titulo)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;

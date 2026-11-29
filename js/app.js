@@ -2,6 +2,7 @@
 import { sb, estado, conectar, carregarInstituicao, carregarSessao } from './supabase.js';
 import { esc, icone, avisar, fecharJanela, iniciais } from './ui.js';
 import { telaQuestoes } from './edicao.js';
+import { telaAvaliar, telaDiscussao, telaNotas, telaParticipantes } from './atividades.js';
 import { telaVitrine, telaCursoPublico, telaEntrar, telaPainel, telaMeusCursos, telaSala, telaAtividade } from './telas.js';
 
 // ---------------------------------------------------------------- Tema (automático → claro → escuro)
@@ -22,6 +23,10 @@ const ROTAS = [
   [/^#\/painel$/, () => telaPainel()],
   [/^#\/meus-cursos$/, () => telaMeusCursos()],
   [/^#\/sala\/([\w-]+)$/, (id) => telaSala(id)],
+  [/^#\/sala\/([\w-]+)\/notas$/, (c) => estado.sessao ? telaNotas(c) : (location.hash = '#/entrar')],
+  [/^#\/sala\/([\w-]+)\/participantes$/, (c) => estado.sessao ? telaParticipantes(c) : (location.hash = '#/entrar')],
+  [/^#\/sala\/([\w-]+)\/([\w-]+)\/avaliar$/, (c, a) => estado.sessao ? telaAvaliar(c, a) : (location.hash = '#/entrar')],
+  [/^#\/sala\/([\w-]+)\/([\w-]+)\/discussao\/([\w-]+)$/, (c, a, d) => estado.sessao ? telaDiscussao(c, a, d) : (location.hash = '#/entrar')],
   [/^#\/sala\/([\w-]+)\/([\w-]+)$/, (c, a) => telaAtividade(c, a)],
   [/^#\/sala\/([\w-]+)\/([\w-]+)\/questoes$/, (c, a) => estado.sessao ? telaQuestoes(c, a) : (location.hash = '#/entrar')]
 ];
