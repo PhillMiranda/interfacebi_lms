@@ -1,5 +1,5 @@
 // Telas do LMS. Cada tela recebe os parâmetros da rota e escreve em #app.
-import { sb, estado, carregarSessao } from './supabase.js';
+import { sb, estado, carregarSessao, gestor } from './supabase.js';
 import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo } from './ui.js';
 
 const app = () => document.getElementById('app');
@@ -187,12 +187,23 @@ function traduzirErro(m) {
 }
 
 // ------------------------------------------------------------------ Painel
+// Aluno vê os cursos em que está matriculado; admin e coordenador veem todos os cursos da instituição.
+async function meusCursos() {
+  const uid = estado.usuario.id;
+  if (gestor()) {
+    const { data, error } = await sb.from('cursos').select('id,nome,banner_path,instituicao_id').eq('instituicao_id', estado.instituicao.id).order('nome');
+    if (error) throw error;
+    return data;
+  }
+  const { data: mats, error } = await sb.from('matriculas').select('cursos(id,nome,banner_path,instituicao_id)').eq('usuario_id', uid).in('status', ['ativa', 'concluida']);
+  if (error) throw error;
+  return mats.map((m) => m.cursos).filter((c) => c && c.instituicao_id === estado.instituicao.id);
+}
 export async function telaPainel() {
   if (precisaLogin('#/painel')) return;
   const uid = estado.usuario.id;
-  const { data: mats, error } = await sb.from('matriculas').select('curso_id,cursos(id,nome,banner_path,instituicao_id)').eq('usuario_id', uid).in('status', ['ativa', 'concluida']);
-  if (error) return erroTela(error);
-  const cursos = mats.map((m) => m.cursos).filter((c) => c && c.instituicao_id === estado.instituicao.id);
+  let cursos;
+  try { cursos = await meusCursos(); } catch (e) { return erroTela(e); }
   const ids = cursos.map((c) => c.id);
   const [{ data: prog }, { data: prazos }] = await Promise.all([
     sb.from('progresso_curso').select('curso_id,percentual').eq('usuario_id', uid),
@@ -209,19 +220,16 @@ export async function telaPainel() {
 function listaCursos(cursos, pct) {
   if (!cursos.length) return `<div class="vazio">Você ainda não está em nenhum curso.${estado.instituicao.vitrine_ativa ? '<br><a href="#/">Ver cursos disponíveis</a>' : ''}</div>`;
   return `<div class="grade g3">${cursos.map((c) => `<a class="card-curso" href="#/sala/${c.id}"><div class="capa" style="min-height:90px${c.banner_path ? `;background-image:url('${esc(c.banner_path)}')` : ''}"><b>${esc(c.nome)}</b></div>
-    <div class="corpo"><div class="barra"><i style="width:${pct[c.id] || 0}%"></i></div><span class="nota">${pct[c.id] || 0}% concluído</span></div></a>`).join('')}</div>`;
+    <div class="corpo">${gestor() ? '<span class="nota">Abrir sala do curso</span>' : `<div class="barra"><i style="width:${pct[c.id] || 0}%"></i></div><span class="nota">${pct[c.id] || 0}% concluído</span>`}</div></a>`).join('')}</div>`;
 }
 export async function telaMeusCursos() {
   if (precisaLogin('#/meus-cursos')) return;
   const uid = estado.usuario.id;
-  const [{ data: mats, error }, { data: prog }] = await Promise.all([
-    sb.from('matriculas').select('cursos(id,nome,banner_path,instituicao_id)').eq('usuario_id', uid).in('status', ['ativa', 'concluida']),
-    sb.from('progresso_curso').select('curso_id,percentual').eq('usuario_id', uid)
-  ]);
-  if (error) return erroTela(error);
-  const cursos = mats.map((m) => m.cursos).filter((c) => c && c.instituicao_id === estado.instituicao.id);
+  let cursos;
+  try { cursos = await meusCursos(); } catch (e) { return erroTela(e); }
+  const { data: prog } = await sb.from('progresso_curso').select('curso_id,percentual').eq('usuario_id', uid);
   const pct = Object.fromEntries((prog || []).map((p) => [p.curso_id, p.percentual || 0]));
-  app().innerHTML = `<div class="pagina"><div class="trilha-nav">Meus cursos</div><h1>Meus cursos</h1>${listaCursos(cursos, pct)}</div>`;
+  app().innerHTML = `<div class="pagina"><div class="trilha-nav">Meus cursos</div><h1>${gestor() ? 'Cursos da instituição' : 'Meus cursos'}</h1>${listaCursos(cursos, pct)}</div>`;
 }
 
 // ------------------------------------------------------------------ Sala do curso
@@ -298,6 +306,7 @@ export async function telaAtividade(cursoId, id) {
   if (a.conclusao === 'visualizar') {
     sb.from('conclusoes').upsert({ atividade_id: id, usuario_id: estado.usuario.id }, { onConflict: 'atividade_id,usuario_id', ignoreDuplicates: true }).then(() => {});
   }
+  if (a.tipo === 'questionario') return telaQuestionario(cursoId, a);
   let corpo;
   const embed = incorporarVideo(a.url);
   if (embed) corpo = `<iframe class="video" src="${esc(embed)}" title="${esc(a.titulo)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
@@ -306,7 +315,7 @@ export async function telaAtividade(cursoId, id) {
   else if (a.arquivo_path) {
     const { data: s } = await sb.storage.from('lms-conteudo').createSignedUrl(a.arquivo_path, 3600);
     corpo = s ? `<a class="botao" href="${esc(s.signedUrl)}" target="_blank" rel="noopener">${icone('arquivo')}Baixar arquivo</a>` : '<div class="vazio">Arquivo indisponível.</div>';
-  } else if (['tarefa', 'questionario', 'forum', 'escolha', 'h5p'].includes(a.tipo)) {
+  } else if (['tarefa', 'forum', 'escolha', 'h5p'].includes(a.tipo)) {
     corpo = `${a.descricao ? `<p style="white-space:pre-line">${esc(a.descricao)}</p>` : ''}<div class="vazio">${TIPOS[a.tipo][0]} disponível na próxima etapa da plataforma.</div>`;
   } else corpo = `<div style="white-space:pre-line">${esc(a.descricao || 'Sem conteúdo.')}</div>`;
 
@@ -316,4 +325,84 @@ export async function telaAtividade(cursoId, id) {
     <section class="cartao">${a.descricao && (embed || a.tipo === 'video') ? `<p style="margin-top:0;white-space:pre-line">${esc(a.descricao)}</p>` : ''}${corpo}</section>
     <a class="botao secundario" href="#/sala/${cursoId}">Voltar ao curso</a></div>`;
   app().onclick = null;
+}
+
+// ------------------------------------------------------------------ Questionário
+// As questões chegam sem gabarito; a correção roda no banco (lms.enviar_tentativa).
+async function telaQuestionario(cursoId, a, resultado) {
+  const [{ data: questoes, error }, { data: tentativas }] = await Promise.all([
+    sb.rpc('questoes_da_atividade', { p_atividade: a.id }),
+    sb.from('tentativas').select('numero,nota,finalizada_em').eq('atividade_id', a.id).eq('usuario_id', estado.usuario.id).order('numero')
+  ]);
+  if (error) return erroTela(error);
+  const max = Number(a.nota_maxima || 10);
+  const fmt = (n) => Number(n).toFixed(2).replace('.', ',');
+  const melhor = (tentativas || []).reduce((m, t) => Math.max(m, Number(t.nota)), -1);
+  const cabecalho = `<div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <a href="#/sala/${cursoId}">${esc(a.cursos?.nome)}</a> / <span>${esc(a.topicos?.titulo)}</span></div>
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">${iconeAtividade('questionario', 48)}<div><div class="nota">Questionário</div><h1 style="margin:0">${esc(a.titulo)}</h1></div></div>`;
+  const resumo = tentativas?.length ? `<section class="cartao"><h2>Resumo das suas tentativas</h2><div style="overflow-x:auto"><table class="tabela"><thead><tr><th>Tentativa</th><th>Finalizada em</th><th class="num">Nota / ${fmt(max)}</th></tr></thead><tbody>
+      ${tentativas.map((t) => `<tr><td>${t.numero}</td><td>${dataHora(t.finalizada_em)}</td><td class="num">${fmt(t.nota)}</td></tr>`).join('')}</tbody></table></div>
+      <p style="margin:12px 0 0"><b>Nota final: ${fmt(melhor)} / ${fmt(max)}</b> <span class="nota">(vale a maior)</span></p></section>` : '';
+
+  if (resultado) {
+    const det = Object.fromEntries(resultado.detalhes.map((d) => [d.id, d]));
+    app().innerHTML = `<div class="pagina">${cabecalho}
+      <section class="cartao resultado"><div class="anel grande" style="--v:${Math.round(resultado.nota / resultado.nota_maxima * 100)}"><span>${fmt(resultado.nota)}</span></div>
+        <div><h2 style="margin:0">${resultado.acertos === resultado.total ? 'Perfeito!' : resultado.nota >= resultado.nota_maxima * 0.6 ? 'Mandou bem!' : 'Vale revisar'}</h2><p style="margin:4px 0 0">Você acertou ${resultado.acertos} de ${resultado.total} questões nesta tentativa.</p></div></section>
+      ${questoes.map((q, i) => { const d = det[q.id] || {}; return `<div class="questao ${d.correta ? 'certa' : 'errada'}"><div class="info"><b>Questão ${i + 1}</b>${d.correta ? 'Correta' : 'Incorreta'}</div><div class="corpo-q"><p class="enunciado">${esc(q.enunciado)}</p>
+        ${d.correta ? '' : `<p class="certa-resp">Resposta certa: <b>${esc(d.resposta_certa)}</b></p>`}${d.explicacao ? `<p class="explicacao">${esc(d.explicacao)}</p>` : ''}</div></div>`; }).join('')}
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="botao" id="refazer">Tentar novamente</button><a class="botao secundario" href="#/sala/${cursoId}">Voltar ao curso</a></div></div>`;
+    document.getElementById('refazer').onclick = () => telaQuestionario(cursoId, a);
+    return;
+  }
+
+  if (!questoes.length) { app().innerHTML = `<div class="pagina">${cabecalho}<div class="vazio">Este questionário ainda não tem questões.</div></div>`; return; }
+  const letras = 'abcdefghij';
+  const campo = (q) => {
+    const alts = Array.isArray(q.alternativas) ? q.alternativas : [];
+    if (q.tipo === 'multipla' || q.tipo === 'verdadeiro_falso')
+      return alts.map((o, x) => `<label class="opcao"><input type="radio" name="q-${q.id}" value="${x}"> <span>${letras[x]}. ${esc(o)}</span></label>`).join('');
+    if (q.tipo === 'selecao')
+      return `<p class="nota" style="margin:0 0 6px">Marque todas as corretas.</p>` + alts.map((o, x) => `<label class="opcao"><input type="checkbox" name="q-${q.id}" value="${x}"> <span>${esc(o)}</span></label>`).join('');
+    if (q.tipo === 'ordenar')
+      return `<div class="palavras">${alts.map((w) => `<button type="button" class="filtro" data-palavra="${esc(w)}" data-alvo="q-${q.id}">${esc(w)}</button>`).join('')}</div>
+        <label class="campo" style="margin:8px 0 0">Sua frase<input name="q-${q.id}" autocomplete="off"></label><button type="button" class="botao secundario" data-limpar="q-${q.id}" style="min-height:36px">Limpar</button>`;
+    return `<label class="campo" style="margin:0">Sua resposta<input name="q-${q.id}" ${q.tipo === 'numerica' ? 'inputmode="decimal"' : ''} autocomplete="off"></label>`;
+  };
+  app().innerHTML = `<div class="pagina">${cabecalho}${resumo}
+    <form id="form-quiz">${questoes.map((q, i) => `<fieldset class="questao"><div class="info"><b>Questão ${i + 1}</b>Vale ${fmt(q.valor)}${q.dica ? `<details style="border:0;padding:6px 0 0"><summary>Dica</summary>${esc(q.dica)}</details>` : ''}</div>
+      <div class="corpo-q"><legend class="enunciado">${esc(q.enunciado)}</legend>${campo(q)}</div></fieldset>`).join('')}
+    <p class="erro" id="erro-quiz"></p><button class="botao" id="finalizar">Finalizar tentativa</button></form></div>`;
+
+  const form = document.getElementById('form-quiz');
+  form.onclick = (e) => {
+    const p = e.target.closest('[data-palavra]'), l = e.target.closest('[data-limpar]');
+    if (p) { const i = form.elements[p.dataset.alvo]; i.value = (i.value ? i.value + ' ' : '') + p.dataset.palavra; }
+    if (l) form.elements[l.dataset.limpar].value = '';
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const respostas = {};
+    let faltando = 0;
+    for (const q of questoes) {
+      const nome = `q-${q.id}`;
+      if (q.tipo === 'selecao') {
+        const marcadas = [...form.querySelectorAll(`input[name="${nome}"]:checked`)].map((i) => Number(i.value));
+        if (!marcadas.length) faltando++; respostas[q.id] = marcadas;
+      } else if (q.tipo === 'multipla' || q.tipo === 'verdadeiro_falso') {
+        const m = form.querySelector(`input[name="${nome}"]:checked`);
+        if (!m) faltando++; else respostas[q.id] = Number(m.value);
+      } else {
+        const v = form.elements[nome].value.trim();
+        if (!v) faltando++; else respostas[q.id] = v;
+      }
+    }
+    const erro = document.getElementById('erro-quiz');
+    if (faltando && !erro.dataset.avisado) { erro.textContent = `${faltando} questão(ões) sem resposta. Clique de novo para enviar assim mesmo.`; erro.dataset.avisado = '1'; return; }
+    const b = document.getElementById('finalizar'); b.disabled = true; b.textContent = 'Corrigindo…';
+    const { data: r, error: er } = await sb.rpc('enviar_tentativa', { p_atividade: a.id, p_respostas: respostas });
+    if (er) { b.disabled = false; b.textContent = 'Finalizar tentativa'; erro.textContent = er.message; return; }
+    window.scrollTo(0, 0);
+    telaQuestionario(cursoId, a, r);
+  };
 }

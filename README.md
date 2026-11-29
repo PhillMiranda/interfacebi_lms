@@ -33,6 +33,10 @@ Nenhuma chave fica no código. Segredos de pagamento ficam no Supabase Vault e s
 - O cadastro envia `app: 'lms'` nos metadados do Auth. Assim, os gatilhos de outros sistemas do projeto (como a exigência de CPF) ignoram o cadastro, e o gatilho `lms.novo_usuario` cria o perfil.
 - Cada instituição é encontrada pelo domínio (`instituicoes.dominio`); sem domínio próprio, vale `LMS_INSTITUICAO_PADRAO`.
 
+## Conteúdo de teste
+
+`005_conteudo_pense_ead.sql` cria os cursos **Matemática: números e frações** (do Super Cérebro, 74 questões) e **Inglês Básico 1** (copiado do schema `pingles` do Pense Inglês, 28 questões). Os áudios do Pense Inglês não foram trazidos.
+
 ## Rodar localmente
 
 ```
@@ -45,7 +49,8 @@ vercel dev
 - [x] Schema, RLS e dados de demonstração
 - [x] Vitrine, página de venda, login/cadastro, painel, meus cursos, sala (blocos/tópicos), atividades de conteúdo com conclusão
 - [ ] Painel do professor: modo de edição, adicionar atividade por URL
-- [ ] Tarefa, questionário, fórum e notas
+- [x] Questionário com correção no banco (múltipla escolha, V/F, seleção, numérica, texto, ordenar palavras)
+- [ ] Tarefa, fórum e relatório de notas
 - [ ] Pagamento Mercado Pago no próprio app (checkout transparente + webhook)
 - [ ] Certificados e painel administrativo (identidade, vitrine, perfis de acesso)
 - [ ] Importação de cursos do Moodle (.mbz)

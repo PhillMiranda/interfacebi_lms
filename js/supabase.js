@@ -2,7 +2,8 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm';
 
 export let sb = null;
-export const estado = { instituicao: null, sessao: null, usuario: null };
+export const estado = { instituicao: null, sessao: null, usuario: null, papeis: [] };
+export const gestor = () => estado.papeis.some((p) => ['admin', 'coordenador'].includes(p));
 
 export async function conectar() {
   const resposta = await fetch('/api/config');
@@ -33,6 +34,10 @@ export async function carregarSessao() {
       ({ data: perfil } = await sb.from('usuarios').insert({ id: u.id, nome, email: u.email }).select().single());
     }
     estado.usuario = perfil;
+    const { data: papeis } = await sb.from('membros').select('papel').eq('usuario_id', u.id).eq('instituicao_id', estado.instituicao.id).eq('ativo', true);
+    estado.papeis = (papeis || []).map((p) => p.papel);
+  } else {
+    estado.papeis = [];
   }
   return estado.sessao;
 }
