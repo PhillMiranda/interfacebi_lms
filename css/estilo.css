@@ -340,3 +340,38 @@ textarea{resize:vertical}
   .empilhavel td::before{content:attr(data-l);color:var(--suave);font-size:13px;text-align:left}
   .empilhavel td:not([data-l])::before{content:none}
 }
+
+/* Administração do site */
+.admin-grade{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;align-items:start}
+.admin-menu{display:grid;gap:2px;background:var(--superficie);border:1px solid var(--linha);border-radius:12px;padding:8px;position:sticky;top:78px}
+.admin-menu a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;color:var(--texto);text-decoration:none;font-weight:600;font-size:14px;min-height:44px}
+.admin-menu a:hover{background:var(--leve)}
+.admin-menu a[aria-current=page]{background:var(--primaria-leve);color:var(--primaria)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--superficie);border:1px solid var(--linha);border-radius:12px;padding:14px 16px}
+.kpi small{color:var(--suave);font-size:13px}.kpi b{display:block;font-size:26px;line-height:1.2;margin-top:4px}
+.kpi.alerta{border-color:var(--erro)}.kpi.alerta b{color:var(--erro)}
+.previa-marca{display:flex;align-items:center;gap:12px;padding:16px;border-radius:12px;background:var(--primaria);color:#fff;margin-bottom:16px;font-size:18px}
+.previa-marca .logo{width:48px;height:48px;border-radius:12px;background:#fff;color:var(--primaria);display:grid;place-items:center;font-weight:800;overflow:hidden}
+.previa-marca .logo img{width:100%;height:100%;object-fit:contain}
+.linha-banner{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--linha);flex-wrap:wrap}
+.linha-banner:first-child{border-top:0}
+.mini-banner{width:96px;height:44px;border-radius:8px;background:var(--primaria) center/cover;flex:none}
+.item-faq{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:6px;margin-bottom:10px}
+.item-faq input,.item-faq textarea{border:1.5px solid var(--linha);border-radius:8px;padding:8px 10px;font-size:15px;background:var(--superficie)}
+.item-faq textarea{grid-column:1}.item-faq .mini{grid-row:1/3;grid-column:2;align-self:start}
+.icones-cat{display:flex;flex-wrap:wrap;gap:6px}
+.icones-cat input{position:absolute;opacity:0}
+.icones-cat span{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--linha);display:grid;place-items:center;cursor:pointer}
+.icones-cat input:checked+span{border-color:var(--primaria);background:var(--primaria-leve);color:var(--primaria)}
+.icones-cat input:focus-visible+span{outline:3px solid var(--primaria)}
+.matriz td,.matriz th{text-align:center}.matriz td:first-child,.matriz th:first-child{text-align:left}
+.matriz input{width:20px;height:20px;accent-color:var(--primaria)}
+.provedor{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--linha);border-radius:12px;background:var(--superficie);margin-bottom:10px}
+.carrossel{position:relative;margin-bottom:20px}.carrossel .destaque{margin-bottom:0}
+.carrossel .pontos{position:absolute;left:32px;bottom:14px;display:flex;gap:6px}
+.carrossel .pontos button{width:28px;height:6px;border-radius:4px;border:0;background:rgba(255,255,255,.45);padding:0}
+.carrossel .pontos button[aria-current=true]{background:#fff}
+.destaque{background-size:cover;background-position:center}
+.contatos{display:flex;flex-wrap:wrap;gap:10px 20px}
+@media(max-width:900px){.admin-grade{grid-template-columns:minmax(0,1fr)}.admin-menu{position:static;display:flex;overflow-x:auto}.admin-menu a{flex:none}.admin-menu a span{white-space:nowrap}}

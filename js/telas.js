@@ -27,19 +27,20 @@ export async function telaVitrine() {
     sb.from('cursos').select('id,nome,resumo,preco,carga_horaria,banner_path,categoria_id,destaque,avaliacoes_curso(estrelas)')
       .eq('instituicao_id', inst.id).eq('na_vitrine', true).eq('visivel', true).order('destaque', { ascending: false }).order('nome'),
     sb.from('categorias').select('*').eq('instituicao_id', inst.id).order('ordem'),
-    sb.from('banners').select('*').eq('instituicao_id', inst.id).eq('publico', true).order('ordem')
+    sb.from('banners').select('*').eq('instituicao_id', inst.id).eq('publico', true).eq('ativo', true).order('ordem')
   ]);
   if (error) return erroTela(error);
   const cat = Object.fromEntries((categorias || []).map((c) => [c.id, c]));
   const lista = cursos.filter((c) => !filtroCategoria || c.categoria_id === filtroCategoria);
-  const banner = banners?.[0];
+  const lista_b = banners?.length ? banners : [null];
   const faq = inst.faq || [];
   const contato = inst.contato || {};
 
   app().innerHTML = `<div class="pagina">
-    ${b.banner ? `<section class="destaque"><div><h2>${esc(banner?.titulo || 'Aprenda no seu ritmo')}</h2><p>${esc(banner?.texto || 'Cursos online com certificado.')}</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="botao" href="${esc(banner?.link || '#catalogo')}" data-rolar="${banner?.link ? '' : 'catalogo'}">${esc(banner?.botao_texto || 'Ver cursos')}</a>
-      ${estado.sessao ? '' : '<a class="botao" style="background:rgba(255,255,255,.18);color:#fff" href="#/entrar">Já sou aluno</a>'}</div></div></section>` : ''}
+    ${b.banner ? `<section class="carrossel" aria-roledescription="carrossel">${lista_b.map((banner, k) => `<div class="destaque slide" ${k ? 'hidden' : ''} style="${banner?.imagem_path ? `background-image:linear-gradient(90deg,rgba(0,0,0,.62),rgba(0,0,0,.08)),url('${esc(banner.imagem_path)}')` : ''}"><div><h2>${esc(banner?.titulo || 'Aprenda no seu ritmo')}</h2>${banner?.texto || !banner ? `<p>${esc(banner?.texto || 'Cursos online com certificado.')}</p>` : ''}
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${banner && !banner.botao_texto ? '' : `<a class="botao" href="${esc(banner?.link || '#catalogo')}" data-rolar="${banner?.link ? '' : 'catalogo'}">${esc(banner?.botao_texto || 'Ver cursos')}</a>`}
+      ${estado.sessao ? '' : '<a class="botao" style="background:rgba(255,255,255,.18);color:#fff" href="#/entrar">Já sou aluno</a>'}</div></div></div>`).join('')}
+      ${lista_b.length > 1 ? `<div class="pontos">${lista_b.map((_, k) => `<button data-slide="${k}" aria-label="Banner ${k + 1}" ${k ? '' : 'aria-current="true"'}></button>`).join('')}</div>` : ''}</section>` : ''}
     ${b.trilhas && categorias?.some((c) => c.trilha) ? `<h2>Trilhas de aprendizagem</h2><div class="grade g3" style="margin-bottom:20px">${categorias.filter((c) => c.trilha).map((c) =>
       `<button class="trilha" style="background:linear-gradient(150deg,${esc(c.cor || 'var(--primaria)')},color-mix(in srgb,${esc(c.cor || 'var(--primaria)')} 50%,#000))" data-categoria="${c.id}">${esc(c.nome)}</button>`).join('')}</div>` : ''}
     ${b.catalogo ? `<section class="cartao" id="catalogo"><h2>Cursos disponíveis</h2>
@@ -48,10 +49,23 @@ export async function telaVitrine() {
       ${lista.length ? `<div class="grade g3">${lista.map((c) => cardCurso(c, cat[c.categoria_id], inst.mostrar_precos)).join('')}</div>` : '<div class="vazio">Nenhum curso nesta categoria ainda.</div>'}</section>` : ''}
     ${b.numeros ? `<section class="cartao"><h2>Nossos números</h2><div class="numeros"><div><b>${cursos.length}</b>cursos disponíveis</div><div><b>${categorias?.length || 0}</b>áreas de estudo</div><div><b>${mediaGeral(cursos)}</b>avaliação média</div></div></section>` : ''}
     ${b.faq && faq.length ? `<section class="cartao"><h2>Perguntas frequentes</h2>${faq.map((f) => `<details><summary>${esc(f.pergunta)}</summary><p style="margin:8px 0 0">${esc(f.resposta)}</p></details>`).join('')}</section>` : ''}
-    ${b.contato && (contato.whatsapp || contato.email) ? `<section class="cartao"><h2>Fale com a gente</h2><p style="margin:0">${[contato.whatsapp && 'WhatsApp: ' + esc(contato.whatsapp), contato.email && esc(contato.email)].filter(Boolean).join(' · ')}</p></section>` : ''}
+    ${b.contato && Object.keys(contato).length ? `<section class="cartao"><h2>Fale com a gente</h2><div class="contatos">
+      ${contato.whatsapp ? `<a href="https://wa.me/55${esc(contato.whatsapp.replace(/\D/g, '').replace(/^55/, ''))}" target="_blank" rel="noopener">WhatsApp: ${esc(contato.whatsapp)}</a>` : ''}
+      ${contato.email ? `<a href="mailto:${esc(contato.email)}">${esc(contato.email)}</a>` : ''}
+      ${contato.instagram ? `<a href="https://instagram.com/${esc(contato.instagram.replace(/^@/, ''))}" target="_blank" rel="noopener">Instagram: ${esc(contato.instagram)}</a>` : ''}
+      ${contato.site ? `<a href="${esc(contato.site)}" target="_blank" rel="noopener">${esc(contato.site.replace(/^https?:\/\//, ''))}</a>` : ''}
+      ${contato.endereco ? `<span>${esc(contato.endereco)}</span>` : ''}</div></section>` : ''}
     <footer class="rodape"><span>© ${new Date().getFullYear()} ${esc(inst.nome)}</span><span>Plataforma LMS InterfaceBI</span></footer></div>`;
 
+  // carrossel: troca a cada 6 s
+  const slides = [...document.querySelectorAll('.carrossel .slide')];
+  let atualSlide = 0;
+  const irSlide = (k) => { slides.forEach((s, i) => { s.hidden = i !== k; }); document.querySelectorAll('.carrossel [data-slide]').forEach((d, i) => d.setAttribute('aria-current', i === k)); atualSlide = k; };
+  clearInterval(window.__carrossel);
+  if (slides.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) window.__carrossel = setInterval(() => { if (!document.body.contains(slides[0])) { clearInterval(window.__carrossel); return; } irSlide((atualSlide + 1) % slides.length); }, 6000);
   app().onclick = (e) => {
+    const sl = e.target.closest('[data-slide]');
+    if (sl) { irSlide(Number(sl.dataset.slide)); clearInterval(window.__carrossel); return; }
     const t = e.target.closest('[data-categoria],[data-rolar]');
     if (!t) return;
     if (t.dataset.rolar) { e.preventDefault(); document.getElementById(t.dataset.rolar)?.scrollIntoView({ behavior: 'smooth' }); return; }

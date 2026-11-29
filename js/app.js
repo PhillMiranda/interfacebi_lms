@@ -2,6 +2,7 @@
 import { sb, estado, conectar, carregarInstituicao, carregarSessao } from './supabase.js';
 import { esc, icone, avisar, fecharJanela, iniciais } from './ui.js';
 import { telaQuestoes } from './edicao.js';
+import { telaAdmin } from './admin.js';
 import { telaAvaliar, telaDiscussao, telaNotas, telaParticipantes } from './atividades.js';
 import { telaVitrine, telaCursoPublico, telaEntrar, telaPainel, telaMeusCursos, telaSala, telaAtividade } from './telas.js';
 
@@ -18,6 +19,7 @@ const nomeTema = () => ({ auto: 'automático', claro: 'claro', escuro: 'escuro' 
 const ROTAS = [
   [/^#?\/?$/, () => estado.instituicao.vitrine_ativa ? telaVitrine() : (estado.sessao ? telaPainel() : telaEntrar())],
   [/^#\/entrar$/, () => telaEntrar('entrar')],
+  [/^#\/admin(?:\/([\w-]+))?$/, (s) => estado.sessao ? telaAdmin(s || 'visao') : (location.hash = '#/entrar')],
   [/^#\/cadastro$/, () => telaEntrar('cadastro')],
   [/^#\/curso\/([\w-]+)$/, (id) => telaCursoPublico(id)],
   [/^#\/painel$/, () => telaPainel()],
@@ -36,7 +38,7 @@ function topo() {
   const h = location.hash || '#/';
   const atual = (r) => (h === r || h.startsWith(r + '/')) ? 'aria-current="page"' : '';
   const links = estado.sessao
-    ? `${inst.vitrine_ativa ? `<a href="#/" ${h === '#/' || h === '' ? 'aria-current="page"' : ''}>Página inicial</a>` : ''}<a href="#/painel" ${atual('#/painel')}>Painel</a><a href="#/meus-cursos" ${atual('#/meus-cursos') || atual('#/sala')}>Meus cursos</a>`
+    ? `${inst.vitrine_ativa ? `<a href="#/" ${h === '#/' || h === '' ? 'aria-current="page"' : ''}>Página inicial</a>` : ''}<a href="#/painel" ${atual('#/painel')}>Painel</a><a href="#/meus-cursos" ${atual('#/meus-cursos') || atual('#/sala')}>Meus cursos</a>${estado.papeis.some((p) => ['admin', 'coordenador'].includes(p)) ? `<a href="#/admin" ${atual('#/admin')}>Administração do site</a>` : ''}`
     : `${inst.vitrine_ativa ? '<a href="#/">Cursos</a>' : ''}`;
   document.getElementById('topo').innerHTML = `<header class="topo">
     <button class="botao-icone menu-movel" id="abrir-menu" aria-label="Menu">${icone('menu')}</button>
