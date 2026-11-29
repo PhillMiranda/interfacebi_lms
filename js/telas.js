@@ -356,82 +356,172 @@ export async function telaAtividade(cursoId, id) {
 
 // ------------------------------------------------------------------ Questionário
 // As questões chegam sem gabarito; a correção roda no banco (lms.enviar_tentativa).
-async function telaQuestionario(cursoId, a, resultado) {
+let cronometro = null;
+async function telaQuestionario(cursoId, a, resultado, modo = 'inicio') {
+  clearInterval(cronometro);
+  const cfg = a.config || {};
   const [{ data: questoes, error }, { data: tentativas }] = await Promise.all([
     sb.rpc('questoes_da_atividade', { p_atividade: a.id }),
-    sb.from('tentativas').select('numero,nota,finalizada_em').eq('atividade_id', a.id).eq('usuario_id', estado.usuario.id).order('numero')
+    sb.from('tentativas').select('numero,nota,iniciada_em,finalizada_em').eq('atividade_id', a.id).eq('usuario_id', estado.usuario.id).order('numero')
   ]);
   if (error) return erroTela(error);
   const max = Number(a.nota_maxima || 10);
   const fmt = (n) => Number(n).toFixed(2).replace('.', ',');
-  const melhor = (tentativas || []).reduce((m, t) => Math.max(m, Number(t.nota)), -1);
+  const finalizadas = (tentativas || []).filter((t) => t.finalizada_em);
+  const emAndamento = (tentativas || []).find((t) => !t.finalizada_em);
+  const melhor = finalizadas.reduce((m, t) => Math.max(m, Number(t.nota)), -1);
+  const limiteTent = Number(cfg.tentativas || 0);
+  const tempo = Number(cfg.tempo_limite || 0);
+  const agora = new Date();
+  const fechado = a.entrega_ate && agora > new Date(a.entrega_ate);
+  const naoAbriu = a.abre_em && agora < new Date(a.abre_em);
+  const esgotou = limiteTent > 0 && finalizadas.length >= limiteTent && !emAndamento;
   const cabecalho = `<div class="trilha-nav"><a href="#/meus-cursos">Meus cursos</a> / <a href="#/sala/${cursoId}">${esc(a.cursos?.nome)}</a> / <span>${esc(a.topicos?.titulo)}</span></div>
     <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">${iconeAtividade('questionario', 48)}<div><div class="nota">Questionário</div><h1 style="margin:0">${esc(a.titulo)}</h1></div></div>`;
-  const resumo = tentativas?.length ? `<section class="cartao"><h2>Resumo das suas tentativas</h2><div style="overflow-x:auto"><table class="tabela"><thead><tr><th>Tentativa</th><th>Finalizada em</th><th class="num">Nota / ${fmt(max)}</th></tr></thead><tbody>
-      ${tentativas.map((t) => `<tr><td>${t.numero}</td><td>${dataHora(t.finalizada_em)}</td><td class="num">${fmt(t.nota)}</td></tr>`).join('')}</tbody></table></div>
+  const resumo = finalizadas.length ? `<section class="cartao"><h2>Resumo das suas tentativas</h2><div style="overflow-x:auto"><table class="tabela"><thead><tr><th>Tentativa</th><th>Finalizada em</th><th class="num">Nota / ${fmt(max)}</th></tr></thead><tbody>
+      ${finalizadas.map((t) => `<tr><td>${t.numero}</td><td>${dataHora(t.finalizada_em)}</td><td class="num">${fmt(t.nota)}</td></tr>`).join('')}</tbody></table></div>
       <p style="margin:12px 0 0"><b>Nota final: ${fmt(melhor)} / ${fmt(max)}</b> <span class="nota">(vale a maior)</span></p></section>` : '';
 
+  // ---------- Resultado da tentativa
   if (resultado) {
     const det = Object.fromEntries(resultado.detalhes.map((d) => [d.id, d]));
     app().innerHTML = `<div class="pagina">${cabecalho}
       <section class="cartao resultado"><div class="anel grande" style="--v:${Math.round(resultado.nota / resultado.nota_maxima * 100)}"><span>${fmt(resultado.nota)}</span></div>
-        <div><h2 style="margin:0">${resultado.acertos === resultado.total ? 'Perfeito!' : resultado.nota >= resultado.nota_maxima * 0.6 ? 'Mandou bem!' : 'Vale revisar'}</h2><p style="margin:4px 0 0">Você acertou ${resultado.acertos} de ${resultado.total} questões nesta tentativa.</p></div></section>
+        <div><h2 style="margin:0">${resultado.fora_do_tempo ? 'Enviado fora do tempo' : resultado.acertos === resultado.total ? 'Perfeito!' : resultado.nota >= resultado.nota_maxima * 0.6 ? 'Mandou bem!' : 'Vale revisar'}</h2>
+        <p style="margin:4px 0 0">${resultado.fora_do_tempo ? 'O tempo limite acabou antes do envio, por isso a tentativa ficou com nota zero.' : `Você acertou ${resultado.acertos} de ${resultado.total} questões nesta tentativa.`}</p></div></section>
       ${questoes.map((q, i) => { const d = det[q.id] || {}; return `<div class="questao ${d.correta ? 'certa' : 'errada'}"><div class="info"><b>Questão ${i + 1}</b>${d.correta ? 'Correta' : 'Incorreta'}</div><div class="corpo-q"><p class="enunciado">${esc(q.enunciado)}</p>
         ${d.correta ? '' : `<p class="certa-resp">Resposta certa: <b>${esc(d.resposta_certa)}</b></p>`}${d.explicacao ? `<p class="explicacao">${esc(d.explicacao)}</p>` : ''}</div></div>`; }).join('')}
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="botao" id="refazer">Tentar novamente</button><a class="botao secundario" href="#/sala/${cursoId}">Voltar ao curso</a></div></div>`;
-    document.getElementById('refazer').onclick = () => telaQuestionario(cursoId, a);
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="botao" id="voltar-quiz">Voltar ao questionário</button><a class="botao secundario" href="#/sala/${cursoId}">Voltar ao curso</a></div></div>`;
+    document.getElementById('voltar-quiz').onclick = () => telaQuestionario(cursoId, a);
+    app().onclick = null;
     return;
   }
 
-  if (!questoes.length) { app().innerHTML = `<div class="pagina">${cabecalho}<div class="vazio">Este questionário ainda não tem questões.</div></div>`; return; }
+  // ---------- Tela inicial (antes de começar)
+  if (modo === 'inicio') {
+    const pontos = questoes.reduce((s, q) => s + Number(q.valor), 0);
+    const restantes = limiteTent ? Math.max(limiteTent - finalizadas.length, 0) : null;
+    let bloqueio = '';
+    if (!questoes.length) bloqueio = 'Este questionário ainda não tem questões.';
+    else if (naoAbriu) bloqueio = `O questionário abre em ${dataHora(a.abre_em)}.`;
+    else if (fechado && !emAndamento) bloqueio = 'O prazo deste questionário terminou.';
+    else if (esgotou) bloqueio = 'Você já usou todas as tentativas permitidas.';
+    const infos = [
+      ['Questões', `${questoes.length}${pontos !== questoes.length ? ` (${String(pontos).replace('.', ',')} pontos)` : ''}`],
+      ['Tempo limite', tempo ? `${tempo} minutos` : 'Sem limite de tempo'],
+      ['Tentativas permitidas', limiteTent ? `${limiteTent}${restantes !== null ? ` · restam ${restantes}` : ''}` : 'Ilimitadas'],
+      ['Método de avaliação', 'Maior nota'],
+      ['Nota máxima', fmt(max)],
+      ...(a.abre_em ? [['Abre em', dataHora(a.abre_em)]] : []),
+      ...(a.entrega_ate ? [['Fecha em', dataHora(a.entrega_ate)]] : [])
+    ];
+    app().innerHTML = `<div class="pagina">${cabecalho}
+      <section class="cartao inicio-prova">${a.descricao ? `<div class="conteudo-rico" style="margin-bottom:16px">${htmlSeguro(a.descricao)}</div>` : ''}
+        <dl class="ficha">${infos.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+        ${tempo ? `<p class="aviso-tempo">Ao iniciar, o cronômetro começa a contar e não para, mesmo se você sair da página. Quando o tempo acabar, suas respostas são enviadas automaticamente.</p>` : ''}
+        ${bloqueio ? `<p class="erro" style="margin:14px 0 0">${esc(bloqueio)}</p>` : `<button class="botao grande" id="iniciar">${emAndamento ? 'Continuar a tentativa em andamento' : finalizadas.length ? 'Fazer outra tentativa' : 'Tentar responder o questionário agora'}</button>`}</section>
+      ${resumo}<a class="botao secundario" href="#/sala/${cursoId}">Voltar ao curso</a></div>`;
+    app().onclick = async (e) => {
+      if (!e.target.closest('#iniciar')) return;
+      if (tempo && !emAndamento) {
+        abrirJanela('Iniciar tentativa', `<p style="margin-top:0">Este questionário tem limite de <b>${tempo} minutos</b>. O tempo começa a contar assim que você iniciar.</p>
+          <div class="acoes"><button class="botao" data-comecar="1">Iniciar tentativa</button><button class="botao secundario" data-fechar="1">Cancelar</button></div>`);
+        document.getElementById('janela').onclick = (ev) => { if (ev.target.closest('[data-comecar]')) { fecharJanela(); telaQuestionario(cursoId, a, null, 'prova'); } };
+      } else telaQuestionario(cursoId, a, null, 'prova');
+    };
+    return;
+  }
+
+  // ---------- Tentativa em andamento
+  const { data: inicio, error: eIni } = await sb.rpc('iniciar_tentativa', { p_atividade: a.id });
+  if (eIni) { avisar(eIni.message); return telaQuestionario(cursoId, a); }
+  // relógio do servidor para não depender do relógio do aparelho
+  const desvio = new Date(inicio.agora).getTime() - Date.now();
+  const fimEm = inicio.tempo_limite ? new Date(inicio.iniciada_em).getTime() + inicio.tempo_limite * 60000 : null;
+  let lista = [...questoes];
+  if (cfg.embaralhar) {
+    // ordem estável por tentativa: embaralha com semente simples do número da tentativa
+    let s = inicio.numero * 9301 + 49297;
+    const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+    lista = lista.map((q) => [rnd(), q]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+  }
+  const chave = `lms-respostas-${a.id}-${inicio.numero}`;
+  let salvas = {};
+  try { salvas = JSON.parse(localStorage.getItem(chave) || '{}'); } catch (e) {}
   const letras = 'abcdefghij';
   const campo = (q) => {
     const alts = Array.isArray(q.alternativas) ? q.alternativas : [];
+    const v = salvas[q.id];
     if (q.tipo === 'multipla' || q.tipo === 'verdadeiro_falso')
-      return alts.map((o, x) => `<label class="opcao"><input type="radio" name="q-${q.id}" value="${x}"> <span>${letras[x]}. ${esc(o)}</span></label>`).join('');
+      return alts.map((o, x) => `<label class="opcao"><input type="radio" name="q-${q.id}" value="${x}" ${v === x ? 'checked' : ''}> <span>${letras[x]}. ${esc(o)}</span></label>`).join('');
     if (q.tipo === 'selecao')
-      return `<p class="nota" style="margin:0 0 6px">Marque todas as corretas.</p>` + alts.map((o, x) => `<label class="opcao"><input type="checkbox" name="q-${q.id}" value="${x}"> <span>${esc(o)}</span></label>`).join('');
+      return `<p class="nota" style="margin:0 0 6px">Marque todas as corretas.</p>` + alts.map((o, x) => `<label class="opcao"><input type="checkbox" name="q-${q.id}" value="${x}" ${Array.isArray(v) && v.includes(x) ? 'checked' : ''}> <span>${esc(o)}</span></label>`).join('');
     if (q.tipo === 'ordenar')
       return `<div class="palavras">${alts.map((w) => `<button type="button" class="filtro" data-palavra="${esc(w)}" data-alvo="q-${q.id}">${esc(w)}</button>`).join('')}</div>
-        <label class="campo" style="margin:8px 0 0">Sua frase<input name="q-${q.id}" autocomplete="off"></label><button type="button" class="botao secundario" data-limpar="q-${q.id}" style="min-height:36px">Limpar</button>`;
-    return `<label class="campo" style="margin:0">Sua resposta<input name="q-${q.id}" ${q.tipo === 'numerica' ? 'inputmode="decimal"' : ''} autocomplete="off"></label>`;
+        <label class="campo" style="margin:8px 0 0">Sua frase<input name="q-${q.id}" autocomplete="off" value="${esc(v || '')}"></label><button type="button" class="botao secundario mini-b" data-limpar="q-${q.id}">Limpar</button>`;
+    return `<label class="campo" style="margin:0">Sua resposta<input name="q-${q.id}" ${q.tipo === 'numerica' ? 'inputmode="decimal"' : ''} autocomplete="off" value="${esc(v || '')}"></label>`;
   };
-  app().innerHTML = `<div class="pagina">${cabecalho}${resumo}
-    <form id="form-quiz">${questoes.map((q, i) => `<fieldset class="questao"><div class="info"><b>Questão ${i + 1}</b>Vale ${fmt(q.valor)}${q.dica ? `<details style="border:0;padding:6px 0 0"><summary>Dica</summary>${esc(q.dica)}</details>` : ''}</div>
+  app().innerHTML = `<div class="pagina">${cabecalho}
+    <div class="barra-prova"><span>Tentativa ${inicio.numero} · <b id="respondidas">0</b> de ${lista.length} respondidas</span>${fimEm ? '<span class="relogio" id="relogio" role="timer" aria-live="off">--:--</span>' : ''}</div>
+    <form id="form-quiz">${lista.map((q, i) => `<fieldset class="questao"><div class="info"><b>Questão ${i + 1}</b>Vale ${fmt(q.valor)}${q.dica ? `<details style="border:0;padding:6px 0 0"><summary>Dica</summary>${esc(q.dica)}</details>` : ''}</div>
       <div class="corpo-q"><legend class="enunciado">${esc(q.enunciado)}</legend>${campo(q)}</div></fieldset>`).join('')}
-    <p class="erro" id="erro-quiz"></p><button class="botao" id="finalizar">Finalizar tentativa</button></form></div>`;
+    <p class="erro" id="erro-quiz"></p><button class="botao grande" id="finalizar">Finalizar tentativa</button></form></div>`;
 
   const form = document.getElementById('form-quiz');
+  const coletar = () => {
+    const r = {}; let faltando = 0;
+    for (const q of lista) {
+      const nome = `q-${q.id}`;
+      if (q.tipo === 'selecao') { const m = [...form.querySelectorAll(`input[name="${nome}"]:checked`)].map((i) => Number(i.value)); if (!m.length) faltando++; else r[q.id] = m; }
+      else if (q.tipo === 'multipla' || q.tipo === 'verdadeiro_falso') { const m = form.querySelector(`input[name="${nome}"]:checked`); if (!m) faltando++; else r[q.id] = Number(m.value); }
+      else { const v = form.elements[nome].value.trim(); if (!v) faltando++; else r[q.id] = v; }
+    }
+    return { respostas: r, faltando };
+  };
+  const atualizar = () => {
+    const { respostas, faltando } = coletar();
+    document.getElementById('respondidas').textContent = lista.length - faltando;
+    try { localStorage.setItem(chave, JSON.stringify(respostas)); } catch (e) {}
+  };
+  form.addEventListener('input', atualizar); form.addEventListener('change', atualizar); atualizar();
   form.onclick = (e) => {
     const p = e.target.closest('[data-palavra]'), l = e.target.closest('[data-limpar]');
-    if (p) { const i = form.elements[p.dataset.alvo]; i.value = (i.value ? i.value + ' ' : '') + p.dataset.palavra; }
-    if (l) form.elements[l.dataset.limpar].value = '';
+    if (p) { const i = form.elements[p.dataset.alvo]; i.value = (i.value ? i.value + ' ' : '') + p.dataset.palavra; atualizar(); }
+    if (l) { form.elements[l.dataset.limpar].value = ''; atualizar(); }
   };
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const respostas = {};
-    let faltando = 0;
-    for (const q of questoes) {
-      const nome = `q-${q.id}`;
-      if (q.tipo === 'selecao') {
-        const marcadas = [...form.querySelectorAll(`input[name="${nome}"]:checked`)].map((i) => Number(i.value));
-        if (!marcadas.length) faltando++; respostas[q.id] = marcadas;
-      } else if (q.tipo === 'multipla' || q.tipo === 'verdadeiro_falso') {
-        const m = form.querySelector(`input[name="${nome}"]:checked`);
-        if (!m) faltando++; else respostas[q.id] = Number(m.value);
-      } else {
-        const v = form.elements[nome].value.trim();
-        if (!v) faltando++; else respostas[q.id] = v;
-      }
-    }
-    const erro = document.getElementById('erro-quiz');
-    if (faltando && !erro.dataset.avisado) { erro.textContent = `${faltando} questão(ões) sem resposta. Clique de novo para enviar assim mesmo.`; erro.dataset.avisado = '1'; return; }
-    const b = document.getElementById('finalizar'); b.disabled = true; b.textContent = 'Corrigindo…';
+  let enviando = false;
+  const enviar = async (automatico) => {
+    if (enviando) return;
+    enviando = true; clearInterval(cronometro);
+    const b = document.getElementById('finalizar'); if (b) { b.disabled = true; b.textContent = 'Corrigindo…'; }
+    const { respostas } = coletar();
     const { data: r, error: er } = await sb.rpc('enviar_tentativa', { p_atividade: a.id, p_respostas: respostas });
-    if (er) { b.disabled = false; b.textContent = 'Finalizar tentativa'; erro.textContent = er.message; return; }
+    if (er) { enviando = false; if (b) { b.disabled = false; b.textContent = 'Finalizar tentativa'; } document.getElementById('erro-quiz').textContent = er.message; return; }
+    try { localStorage.removeItem(chave); } catch (e) {}
+    if (automatico) avisar('Tempo esgotado: suas respostas foram enviadas.');
     window.scrollTo(0, 0);
     telaQuestionario(cursoId, a, r);
   };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const { faltando } = coletar();
+    if (faltando) {
+      abrirJanela('Finalizar tentativa', `<p style="margin-top:0">Você deixou <b>${faltando}</b> questão(ões) sem resposta. Depois de enviar, não dá para mudar.</p>
+        <div class="acoes"><button class="botao" data-enviar="1">Enviar assim mesmo</button><button class="botao secundario" data-fechar="1">Voltar e revisar</button></div>`);
+      document.getElementById('janela').onclick = (ev) => { if (ev.target.closest('[data-enviar]')) { fecharJanela(); enviar(false); } };
+    } else enviar(false);
+  };
+  if (fimEm) {
+    const relogio = document.getElementById('relogio');
+    const tique = () => {
+      if (!document.body.contains(relogio)) { clearInterval(cronometro); return; }
+      const resta = Math.max(0, Math.round((fimEm - (Date.now() + desvio)) / 1000));
+      relogio.textContent = `${String(Math.floor(resta / 60)).padStart(2, '0')}:${String(resta % 60).padStart(2, '0')}`;
+      relogio.classList.toggle('acabando', resta <= 60);
+      if (resta <= 0) enviar(true);
+    };
+    tique(); cronometro = setInterval(tique, 1000);
+  }
 }
 
 // ------------------------------------------------------------------ Livro, pasta, videoconferência, escolha e H5P

@@ -245,6 +245,9 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
       <label class="caixa" style="align-self:end"><input type="checkbox" name="mudar" ${cfg.mudar !== false ? 'checked' : ''}> Permitir mudar a resposta</label></div>`,
     pasta: `<label class="campo">Arquivos <small class="nota">até 50 MB cada</small><input name="arquivos" type="file" multiple></label>
       ${(cfg.arquivos || []).length ? `<div class="lista-arquivos">${cfg.arquivos.map((x, i) => `<label class="caixa"><input type="checkbox" name="manter-${i}" checked> ${esc(x.nome)}</label>`).join('')}<p class="nota" style="margin:0">Desmarque para remover.</p></div>` : ''}`,
+    questionario: `<div class="duas"><label class="campo">Tempo limite (minutos) <small class="nota">0 = sem limite</small><input name="tempo_limite" type="number" min="0" step="1" value="${cfg.tempo_limite || 0}"></label>
+      <label class="campo">Tentativas permitidas <small class="nota">0 = ilimitadas</small><input name="tentativas" type="number" min="0" step="1" value="${cfg.tentativas || 0}"></label></div>
+      <label class="caixa"><input type="checkbox" name="embaralhar" ${cfg.embaralhar ? 'checked' : ''}> Embaralhar a ordem das questões</label>`,
     video: `<label class="campo">Exibição<select name="exibicao"><option value="janela" ${cfg.exibicao !== 'pagina' ? 'selected' : ''}>Em janela sobre o curso</option><option value="pagina" ${cfg.exibicao === 'pagina' ? 'selected' : ''}>Em página própria</option></select></label>`,
     url: `<label class="campo">Exibição <small class="nota">vale quando o link é de vídeo</small><select name="exibicao"><option value="janela" ${cfg.exibicao !== 'pagina' ? 'selected' : ''}>Em janela sobre o curso</option><option value="pagina" ${cfg.exibicao === 'pagina' ? 'selected' : ''}>Em página própria</option></select></label>`,
     livro: `<div class="campo">Capítulos<div id="capitulos"></div><button type="button" class="botao secundario mini-b" data-capitulo="novo">+ Adicionar capítulo</button></div>`
@@ -255,7 +258,7 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
     ${tipo === 'arquivo' ? `<label class="campo">Arquivo${a.arquivo_path ? ` <small class="nota">atual: ${esc(a.arquivo_path.split('/').pop())}</small>` : ''}<input name="arquivo" type="file" ${a.arquivo_path ? '' : 'required'}></label>` : ''}
     ${extra}
     <div class="campo">${textoLongo ? 'Conteúdo' : tipo === 'escolha' ? 'Pergunta' : tipo === 'livro' ? 'Apresentação do livro' : 'Descrição'}<div id="ed-descricao"></div></div>
-    ${prazo ? `<div class="duas"><label class="campo">Data de entrega<input name="entrega_ate" type="datetime-local" value="${paraInputData(a.entrega_ate)}"></label><label class="campo">Nota máxima<input name="nota_maxima" type="number" min="1" step="0.5" value="${a.nota_maxima ?? 10}"></label></div>` : ''}
+    ${prazo ? `<div class="duas"><label class="campo">${tipo === 'questionario' ? 'Fecha em' : 'Data de entrega'}<input name="entrega_ate" type="datetime-local" value="${paraInputData(a.entrega_ate)}"></label><label class="campo">Nota máxima<input name="nota_maxima" type="number" min="1" step="0.5" value="${a.nota_maxima ?? 10}"></label></div>` : ''}
     <div class="duas"><label class="campo">Disponível a partir de<input name="abre_em" type="datetime-local" value="${paraInputData(a.abre_em)}"></label>
     <label class="campo">Acompanhamento de conclusão<select name="conclusao">${opcoesConclusao.map(([v, l]) => `<option value="${v}" ${a.conclusao === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <label class="caixa"><input type="checkbox" name="visivel" ${a.visivel ? 'checked' : ''}> Mostrar na página do curso</label>
@@ -312,6 +315,7 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
       }
       if (tipo === 'h5p' && !incorporarH5P(dados.url)) { erro.textContent = 'Use o link de incorporação do h5p.com, h5p.org ou Lumi.'; return; }
     }
+    if (tipo === 'questionario') dados.config = { ...dados.config, tempo_limite: Math.max(0, Number(el.tempo_limite.value) || 0), tentativas: Math.max(0, Number(el.tentativas.value) || 0), embaralhar: el.embaralhar.checked };
     if (el.exibicao) dados.config = { ...dados.config, exibicao: el.exibicao.value };
     if (tipo === 'videoconferencia') {
       if (!el.inicio.value) { erro.textContent = 'Informe o início da aula.'; return; }
