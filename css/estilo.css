@@ -285,3 +285,8 @@ textarea{resize:vertical}
 .barra-escolha .barra{margin:0;height:10px}.barra-escolha b{text-align:right}
 .enunciado-escolha{font-weight:600;margin-bottom:10px}
 @media(max-width:720px){.livro{grid-template-columns:minmax(0,1fr)}.indice-livro{position:static}.barra-escolha{grid-template-columns:minmax(0,1fr) 48px}.barra-escolha .barra{grid-column:1/-1;grid-row:2}}
+
+/* Vídeo em janela */
+.janela.larga{width:min(980px,100%)}
+.video-janela{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+.video-janela iframe{position:absolute;inset:0;width:100%;height:100%;border:0}

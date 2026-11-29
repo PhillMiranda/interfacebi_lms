@@ -56,9 +56,9 @@ export function avisar(mensagem) {
   temporizador = setTimeout(() => el.classList.remove('visivel'), 2600);
 }
 
-export function abrirJanela(titulo, html) {
+export function abrirJanela(titulo, html, classe = '') {
   const alvo = document.getElementById('janela');
-  alvo.innerHTML = `<div class="fundo-janela" data-fechar="1"><div class="janela" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+  alvo.innerHTML = `<div class="fundo-janela" data-fechar="1"><div class="janela ${classe}" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
     <header><h2 style="margin:0">${esc(titulo)}</h2><button class="botao-icone" data-fechar="1" aria-label="Fechar">${icone('fechar')}</button></header>${html}</div></div>`;
   alvo.querySelector('.janela button')?.focus();
 }

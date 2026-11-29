@@ -238,7 +238,7 @@ export async function telaMeusCursos() {
 async function dadosSala(id) {
   const uid = estado.usuario.id;
   const [{ data: curso, error }, { data: feitas }] = await Promise.all([
-    sb.from('cursos').select('id,nome,formato,banner_path,cor_destaque,boas_vindas,mostrar_progresso,topicos(id,titulo,resumo,ordem,visivel,imagem_path,cor,atividades(id,tipo,titulo,descricao,ordem,conclusao,entrega_ate,visivel))').eq('id', id).maybeSingle(),
+    sb.from('cursos').select('id,nome,formato,banner_path,cor_destaque,boas_vindas,mostrar_progresso,topicos(id,titulo,resumo,ordem,visivel,imagem_path,cor,atividades(id,tipo,titulo,descricao,url,config,ordem,conclusao,entrega_ate,visivel))').eq('id', id).maybeSingle(),
     sb.from('conclusoes').select('atividade_id').eq('usuario_id', uid)
   ]);
   const { data: avisos } = await sb.from('avisos').select('titulo,texto,estilo,link').eq('curso_id', id).order('inicio_em', { ascending: false });
@@ -260,7 +260,8 @@ function linhaAtividade(a, cursoId, feitas) {
   else if (a.conclusao === 'manual') status = `<button class="conclusao ${feita ? 'feita' : ''}" data-concluir="${a.id}">${feita ? icone('check', 14) + 'Feito' : 'Marcar como feito'}</button>`;
   else if (a.conclusao === 'visualizar') status = `<span class="conclusao auto ${feita ? 'feita' : ''}">${feita ? icone('check', 14) + 'Feito: Visualizar' : 'Para fazer: Visualizar'}</span>`;
   else if (a.conclusao === 'nota') status = `<span class="conclusao auto ${feita ? 'feita' : ''}">${feita ? icone('check', 14) + 'Feito: Receber nota' : 'Para fazer: Receber nota'}</span>`;
-  return `<div class="atividade">${iconeAtividade(a.tipo)}<div class="tx"><a href="#/sala/${cursoId}/${a.id}">${esc(a.titulo)}</a><small>${TIPOS[a.tipo]?.[0] || a.tipo}${a.entrega_ate ? ' · Entrega: ' + dataHora(a.entrega_ate) : ''}</small></div>${status}</div>`;
+  const emJanela = a.tipo === 'video' && incorporarVideo(a.url) && a.config?.exibicao !== 'pagina';
+  return `<div class="atividade">${iconeAtividade(a.tipo)}<div class="tx"><a href="#/sala/${cursoId}/${a.id}"${emJanela ? ` data-video="${a.id}"` : ''}>${esc(a.titulo)}</a><small>${TIPOS[a.tipo]?.[0] || a.tipo}${a.entrega_ate ? ' · Entrega: ' + dataHora(a.entrega_ate) : ''}</small></div>${status}</div>`;
 }
 
 export async function telaSala(id) {
@@ -289,12 +290,27 @@ export async function telaSala(id) {
 
   const aoClicar = async (e) => {
     if (e.target.closest('[data-acao="alternar-edicao"]')) { definirEdicao(true); telaSala(id); return; }
+    const lv = e.target.closest('[data-video]');
+    if (lv) {
+      e.preventDefault();
+      const a = topicos.flatMap((t) => t.atividades).find((x) => x.id === lv.dataset.video);
+      abrirJanela(a.titulo, `<div class="video-janela"><iframe src="${esc(incorporarVideo(a.url))}?autoplay=1" title="${esc(a.titulo)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+        ${a.descricao ? `<div class="conteudo-rico" style="margin-top:14px">${htmlSeguro(a.descricao)}</div>` : ''}`, 'larga');
+      document.getElementById('janela').onclick = null;
+      if (a.conclusao === 'visualizar' && !feitas.has(a.id)) {
+        await sb.from('conclusoes').upsert({ atividade_id: a.id, usuario_id: estado.usuario.id }, { onConflict: 'atividade_id,usuario_id', ignoreDuplicates: true });
+        const janelaAtual = document.getElementById('janela').innerHTML;
+        await telaSala(id);
+        if (!document.getElementById('janela').innerHTML) document.getElementById('janela').innerHTML = janelaAtual;
+      }
+      return;
+    }
     const bt = e.target.closest('[data-topico],[data-concluir]');
     if (!bt) return;
     if (bt.dataset.topico) {
       const t = topicos.find((x) => x.id === bt.dataset.topico);
       abrirJanela(t.titulo, `${t.resumo ? `<div class="conteudo-rico" style="margin-bottom:12px">${htmlSeguro(t.resumo)}</div>` : ''}<div class="secao" style="margin:0">${t.atividades.map((a) => linhaAtividade(a, id, feitas)).join('') || '<div class="atividade nota">Nenhuma atividade neste tópico.</div>'}</div>`);
-      document.getElementById('janela').onclick = (ev) => { if (ev.target.closest('a')) fecharJanela(); else aoClicar(ev); };
+      document.getElementById('janela').onclick = (ev) => { if (ev.target.closest('[data-video]')) aoClicar(ev); else if (ev.target.closest('a')) fecharJanela(); else aoClicar(ev); };
       return;
     }
     const aid = bt.dataset.concluir;

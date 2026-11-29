@@ -245,6 +245,8 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
       <label class="caixa" style="align-self:end"><input type="checkbox" name="mudar" ${cfg.mudar !== false ? 'checked' : ''}> Permitir mudar a resposta</label></div>`,
     pasta: `<label class="campo">Arquivos <small class="nota">até 50 MB cada</small><input name="arquivos" type="file" multiple></label>
       ${(cfg.arquivos || []).length ? `<div class="lista-arquivos">${cfg.arquivos.map((x, i) => `<label class="caixa"><input type="checkbox" name="manter-${i}" checked> ${esc(x.nome)}</label>`).join('')}<p class="nota" style="margin:0">Desmarque para remover.</p></div>` : ''}`,
+    video: `<label class="campo">Exibição<select name="exibicao"><option value="janela" ${cfg.exibicao !== 'pagina' ? 'selected' : ''}>Em janela sobre o curso</option><option value="pagina" ${cfg.exibicao === 'pagina' ? 'selected' : ''}>Em página própria</option></select></label>`,
+    url: `<label class="campo">Exibição <small class="nota">vale quando o link é de vídeo</small><select name="exibicao"><option value="janela" ${cfg.exibicao !== 'pagina' ? 'selected' : ''}>Em janela sobre o curso</option><option value="pagina" ${cfg.exibicao === 'pagina' ? 'selected' : ''}>Em página própria</option></select></label>`,
     livro: `<div class="campo">Capítulos<div id="capitulos"></div><button type="button" class="botao secundario mini-b" data-capitulo="novo">+ Adicionar capítulo</button></div>`
   }[tipo] || '';
   abrirJanela(`${id ? 'Editar' : 'Adicionar'}: ${TIPOS[tipo][0]}`, `<form id="form-ed">
@@ -310,6 +312,7 @@ async function formularioAtividade(cursoId, topicoId, tipo, id, depois) {
       }
       if (tipo === 'h5p' && !incorporarH5P(dados.url)) { erro.textContent = 'Use o link de incorporação do h5p.com, h5p.org ou Lumi.'; return; }
     }
+    if (el.exibicao) dados.config = { ...dados.config, exibicao: el.exibicao.value };
     if (tipo === 'videoconferencia') {
       if (!el.inicio.value) { erro.textContent = 'Informe o início da aula.'; return; }
       dados.config = { ...dados.config, inicio: deInputData(el.inicio.value), duracao: Number(el.duracao.value) || 60 };
