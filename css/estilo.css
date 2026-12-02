@@ -2,11 +2,12 @@
    Variáveis em português. A cor primária é trocada em tempo de execução pela cor da instituição. */
 :root{
   color-scheme:light dark;
-  --fundo:light-dark(#f4f5f7,#0f1114);
+  --fundo:light-dark(#e9ecf1,#0f1114);
   --superficie:light-dark(#ffffff,#1a1d22);
   --texto:light-dark(#1d2125,#eceef1);
   --suave:light-dark(#5f6670,#9aa1ac);
-  --linha:light-dark(#dee2e6,#2c3037);
+  --linha:light-dark(#d3d8de,#2c3037);
+  --borda-campo:light-dark(#bcc3cc,#3b414b);
   --leve:light-dark(#f1f3f5,#23272d);
   --primaria:#0f6cbf;
   --primaria-leve:color-mix(in srgb,var(--primaria) 12%,transparent);
@@ -375,3 +376,10 @@ textarea{resize:vertical}
 .destaque{background-size:cover;background-position:center}
 .contatos{display:flex;flex-wrap:wrap;gap:10px 20px}
 @media(max-width:900px){.admin-grade{grid-template-columns:minmax(0,1fr)}.admin-menu{position:static;display:flex;overflow-x:auto}.admin-menu a{flex:none}.admin-menu a span{white-space:nowrap}}
+
+/* ---------- Quadros e janelas (contorno claro de cada bloco) ---------- */
+.campo input,.campo select,.campo textarea{border-color:var(--borda-campo)}
+.campo input:focus,.campo select:focus,.campo textarea:focus{border-color:var(--primaria)}
+.fundo-janela{background:rgba(5,10,30,.55)}
+.janela{border:1px solid var(--linha)}
+.janela>header{margin:-20px -20px 16px;padding:16px 20px;border-bottom:1px solid var(--linha);position:sticky;top:-20px;background:var(--superficie);z-index:1}
