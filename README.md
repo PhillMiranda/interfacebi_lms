@@ -41,6 +41,15 @@ Nenhuma chave fica no código. Segredos de pagamento ficam no Supabase Vault e s
 
 `005_conteudo_pense_ead.sql` cria os cursos **Matemática: números e frações** (do Super Cérebro, 74 questões) e **Inglês Básico 1** (copiado do schema `pingles` do Pense Inglês, 28 questões). Os áudios do Pense Inglês não foram trazidos.
 
+## Curso InterfaceOficina na prática
+
+`012_curso_interfaceoficina.sql` cria o curso oficial do InterfaceOficina (categoria **Sistemas InterfaceBI**): 5 seções, 25 atividades — vídeos narrados e pílulas sem áudio (MP4), livros ilustrados, 5 interativos (mapa mental, checklist de implantação, jogo "Onde fica?", simulador de OS e desafio de fechamento de caixa), questionários, tarefas, fórum e enquetes.
+
+- Mídia e interativos ficam em `cursos/interfaceoficina/` e são publicados junto com o LMS (`/cursos/...`).
+- A migração é gerada por `cursos/interfaceoficina/gerar_curso.py` (edite o gerador, não o SQL) e recria o curso se ele já existir.
+- Atividade **Vídeo** aceita arquivo `.mp4`/`.webm` (do próprio LMS ou https), tocado no player nativo.
+- Atividade **Interativo** (antigo H5P) aceita também páginas em `/cursos/...html`, que crescem com o conteúdo.
+
 ## Rodar localmente
 
 ```

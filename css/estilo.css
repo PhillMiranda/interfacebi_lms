@@ -383,3 +383,23 @@ textarea{resize:vertical}
 .fundo-janela{background:rgba(5,10,30,.55)}
 .janela{border:1px solid var(--linha)}
 .janela>header{margin:-20px -20px 16px;padding:16px 20px;border-bottom:1px solid var(--linha);position:sticky;top:-20px;background:var(--superficie);z-index:1}
+
+/* Vídeo em arquivo (MP4) e interativos hospedados no próprio LMS */
+video.arquivo{display:block;width:100%;height:auto;max-height:78vh;aspect-ratio:auto;background:#000;border-radius:12px}
+.video-janela.com-arquivo{aspect-ratio:auto;background:#000;display:grid;place-items:center}
+.video-janela.com-arquivo video{width:100%;max-height:80vh;display:block}
+.conteudo-rico video{display:block;width:100%;max-height:78vh;background:#000;border-radius:12px;margin:12px 0}
+.h5p.local{aspect-ratio:auto}
+.h5p.local iframe{position:static;display:block;width:100%;height:640px;border:1px solid var(--linha);background:transparent}
+.galeria-pilulas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:14px 0}
+.galeria-pilulas figure{margin:0}
+.galeria-pilulas video{aspect-ratio:9/16;object-fit:cover;margin:0}
+.galeria-pilulas figcaption{font-weight:700;font-size:14px;margin-top:6px}
+.galeria-pilulas figcaption small{display:block;font-weight:500;color:var(--suave)}
+.conteudo-rico img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--linha)}
+.conteudo-rico .destaque-io{border-left:5px solid var(--primaria);background:var(--primaria-leve);border-radius:0 10px 10px 0;padding:10px 14px;margin:12px 0}
+.conteudo-rico .dica-io{background:color-mix(in srgb,#ffb020 16%,transparent);border-radius:10px;padding:10px 14px;margin:12px 0}
+.conteudo-rico table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+.conteudo-rico th,.conteudo-rico td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--linha)}
+.conteudo-rico th{background:var(--leve);font-weight:700}
+.conteudo-rico td:first-child{font-weight:700;white-space:nowrap}

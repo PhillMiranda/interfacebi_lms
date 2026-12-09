@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa mental do InterfaceOficina</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .mapa{position:relative;display:grid;grid-template-columns:1fr minmax(150px,200px) 1fr;gap:28px 56px;align-items:center}
+  .lado{display:grid;gap:22px}
+  .lado.esq{justify-items:end}
+  svg.ligacoes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  svg.ligacoes path{fill:none;stroke-width:2.5;stroke-linecap:round;opacity:.55;transition:opacity .3s}
+  .centro{position:relative;z-index:1;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;text-align:center;padding:18px;
+    background:radial-gradient(120% 90% at 20% 15%,#2a43ff 0%,#14239e 55%,#0b1660 100%);color:#fff;box-shadow:0 18px 40px -16px #14239e}
+  .centro b{font:700 clamp(17px,2.2vw,22px)/1.05 'Titillium Web'}
+  .centro small{display:block;color:#c9d0ff;font-size:12px;margin-top:6px}
+  .ramo{position:relative;z-index:1;display:grid;gap:10px;max-width:340px;width:100%;justify-items:start}
+  .lado.esq .ramo{justify-items:end;text-align:right}
+  .no-ramo{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:12px;padding:10px 14px;color:#fff;font:700 16px/1.1 'Titillium Web';background:var(--cor);box-shadow:0 10px 24px -14px var(--cor)}
+  .no-ramo .num{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.22);font:700 12px Manrope}
+  .no-ramo .seta{transition:transform .25s}
+  .ramo.fechado .no-ramo .seta{transform:rotate(-90deg)}
+  .folhas{display:flex;flex-wrap:wrap;gap:7px}
+  .lado.esq .folhas{justify-content:flex-end}
+  .ramo.fechado .folhas{display:none}
+  .folha{border:1.5px solid color-mix(in srgb,var(--cor) 35%,var(--linha));background:var(--ficha);border-radius:999px;padding:6px 12px;font-weight:600;font-size:13.5px;transition:transform .15s,background .15s,border-color .15s}
+  .folha:hover{transform:translateY(-1px);border-color:var(--cor)}
+  .folha[aria-pressed=true]{background:var(--cor);border-color:var(--cor);color:#fff}
+  .folha.vista:not([aria-pressed=true])::after{content:" ✓";color:var(--cor)}
+  .detalhe{margin-top:26px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;border-left:6px solid var(--cor,var(--azul))}
+  .detalhe .icone{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--cor,var(--azul)) 14%,transparent);color:var(--cor,var(--azul));font:700 22px 'Titillium Web'}
+  .detalhe h2{font-size:22px}
+  .detalhe .onde{display:inline-block;margin:6px 0 8px;font-size:12.5px;font-weight:700;color:var(--suave);background:var(--papel);border:1px dashed var(--linha);border-radius:8px;padding:3px 8px}
+  .detalhe p{margin:0 0 8px}
+  .detalhe .dica{background:color-mix(in srgb,var(--ambar) 16%,transparent);border-radius:10px;padding:8px 12px;font-size:14px}
+  .contador{display:flex;align-items:center;gap:10px;min-width:220px}
+  .contador .progresso{flex:1}
+  @media (max-width:760px){
+    .mapa{grid-template-columns:1fr;gap:18px}
+    .centro{width:150px;justify-self:center;order:-1}
+    .lado{gap:18px}
+    .lado.esq{justify-items:stretch}
+    .lado.esq .ramo{justify-items:start;text-align:left}
+    .lado.esq .folhas{justify-content:flex-start}
+    .ramo{max-width:none}
+    svg.ligacoes{display:none}
+    .detalhe{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="cabeca">
+  <div><span class="etiqueta">Mapa mental</span><h1 style="margin-top:8px">O InterfaceOficina inteiro numa tela</h1>
+    <p>Toque em cada item para ver o que ele faz e onde fica no menu. Toque no nome de uma área para recolher ou abrir.</p></div>
+  <div class="contador"><span id="cont">0 de 0 vistos</span><div class="progresso"><i id="barra" style="width:0"></i></div></div>
+</div>
+<div class="mapa" id="mapa">
+  <svg class="ligacoes" id="lig" aria-hidden="true"></svg>
+  <div class="lado esq" id="esq"></div>
+  <div class="centro"><div><b>Interface<br>Oficina</b><small>da porta da oficina<br>ao caixa fechado</small></div></div>
+  <div class="lado dir" id="dir"></div>
+</div>
+<section class="ficha detalhe" id="detalhe" aria-live="polite">
+  <div class="icone">?</div>
+  <div><h2>Escolha um item do mapa</h2><p>Cada item mostra para que serve, onde fica no sistema e uma dica de quem usa no dia a dia.</p></div>
+</section>
+<script>
+const RAMOS = [
+  { nome: 'Configurações iniciais', cor: '#7b5cff', lado: 'esq', itens: [
+    ['Identificação', 'Administração › Configurações › Identificação', 'Nome da oficina, CNPJ, inscrição municipal e horário de funcionamento. São os dados que saem na OS impressa e na página da oficina.', 'Faça isso no primeiro dia: o resto do sistema usa esses dados.'],
+    ['Contato e endereço', 'Configurações › Contato e endereço', 'Telefone, WhatsApp e endereço. Aparecem na OS, no recibo e no link do orçamento que o cliente recebe.', 'Use o WhatsApp que a recepção atende, não o celular pessoal do dono.'],
+    ['Identidade visual', 'Configurações › Identidade visual', 'Logo e cores da oficina. Com o plano que inclui marca própria, o sistema inteiro fica com a cara da oficina.', 'Prefira a logo com fundo transparente (PNG).'],
+    ['OS e mensagens', 'Configurações › OS e mensagens', 'Checklist de entrada (um item por linha), termos impressos na OS, mensagens do WhatsApp e se a OS pode usar peça sem saldo no estoque.', 'Um checklist curto é conferido de verdade. Comece com 6 a 8 itens.'],
+    ['Página da oficina', 'Configurações › Identificação', 'Texto “sobre”, Instagram, Facebook e as chaves que escolhem o que aparece na página pública da oficina.', 'O endereço da página está na tela inicial: copie e coloque na bio do Instagram.'],
+    ['Usuários e perfis', 'Administração › Usuários', 'Convide a equipe por e-mail. O perfil define o que cada um vê: administrador, recepção, mecânico ou financeiro.', 'Cada pessoa com o próprio login: a auditoria mostra quem fez cada coisa.'],
+    ['Segurança', 'Configurações › Segurança', 'Tempo de desconexão por inatividade, para ninguém usar o login de outra pessoa num computador esquecido aberto.', 'No balcão, 15 a 30 minutos funciona bem.']
+  ]},
+  { nome: 'Cadastros', cor: '#0f9d7a', lado: 'esq', itens: [
+    ['Mecânicos', 'Cadastros › Mecânicos', 'Nome, função, cor nos cartões do pátio e a comissão (%) sobre a mão de obra.', 'A cor ajuda a achar os carros de cada mecânico no pátio de longe.'],
+    ['Serviços e preços', 'Cadastros › Serviços', 'O que a oficina faz, com o preço da mão de obra. Pode dizer a cada quantos km ou meses o serviço deve ser refeito.', 'Preencha o “refazer a cada” da troca de óleo: as revisões passam a aparecer sozinhas.'],
+    ['Peças e estoque', 'Estoque › Peças', 'Nome, código, preço de venda, estoque mínimo e localização. O sistema calcula o custo médio e a margem.', 'O estoque mínimo faz aparecer o aviso “Repor”.'],
+    ['Fornecedores', 'Estoque › Fornecedores', 'Quem vende as peças para a oficina. Entram sozinhos quando você importa o XML da nota.', 'Não precisa cadastrar antes: a primeira nota já cria o fornecedor.'],
+    ['Clientes', 'Oficina › Clientes', 'Pessoa ou empresa, celular (WhatsApp), CPF/CNPJ e se aceita lembretes de revisão.', 'O celular é para onde vai o link do orçamento: confira sempre.'],
+    ['Veículos', 'Oficina › Veículos', 'Placa, marca, modelo, ano, cor e quilometragem. Fica ligado ao dono e guarda todo o histórico.', 'Na OS, digitar a placa de um carro conhecido já traz o dono e o último km.']
+  ]},
+  { nome: 'Lançamentos', cor: '#2a43ff', lado: 'dir', itens: [
+    ['Ordem de serviço', 'Oficina › OS e orçamentos', 'O coração do sistema: placa, km, relato, checklist, serviços e peças. Passa por orçamento, aprovação, execução, pronta e entregue.', 'O pátio mostra cada carro na coluna da etapa em que está.'],
+    ['Orçamento pelo link', 'Dentro da OS › Enviar orçamento', 'O cliente recebe pelo WhatsApp um link, vê cada item e aprova tudo ou só uma parte, do celular dele.', 'A resposta fica registrada no nome do cliente cadastrado.'],
+    ['Venda balcão', 'Caixa › Venda', 'Venda de peças sem carro na oficina: escolhe a peça, recebe e o estoque baixa.', 'No celular, é o botão redondo da tela do Caixa.'],
+    ['Recebimentos', 'Dentro da OS › Receber', 'Pix, dinheiro, cartão ou a prazo. Dá para dividir em mais de uma forma no mesmo pagamento.', 'O que é a prazo vira conta a receber no Financeiro.'],
+    ['Notas de compra (XML)', 'Estoque › Notas de compra', 'Envie o XML da nota fiscal e ligue cada item a uma peça. O estoque sobe, o custo atualiza e as parcelas viram contas a pagar.', 'Nunca mais digitar nota item por item.'],
+    ['Despesas', 'Financeiro › Despesas', 'Contas da oficina (energia, aluguel, internet), com categoria, vencimento, parcelas e se já está paga.', 'Lance as fixas no começo do mês para o resultado ficar real.'],
+    ['Revisões e lembretes', 'Oficina › Revisões', 'Trocas de óleo, filtros e correias vencendo. O botão Avisar abre o WhatsApp com a mensagem pronta.', 'Avisar revisão é a forma mais barata de trazer o cliente de volta.'],
+    ['Sangria e suprimento', 'Caixa do dia', 'Dinheiro que sai da gaveta (sangria) ou entra para troco (suprimento).', 'Registre na hora: no fechamento, a conta da gaveta bate.']
+  ]},
+  { nome: 'Relatórios e conferências', cor: '#e8590c', lado: 'dir', itens: [
+    ['Caixa do dia', 'Financeiro › Caixa', 'Tudo o que entrou hoje, por forma, e quanto deve ter em dinheiro na gaveta. Abre e fecha o caixa.', 'No fechamento, informe o dinheiro contado: o sistema mostra se sobrou ou faltou.'],
+    ['Financeiro', 'Financeiro › Financeiro', 'O mês da oficina: resultado, a receber de clientes, cartão a cair e contas a pagar.', 'No começo do mês o resultado pode estar negativo: as contas fixas chegam antes do faturamento.'],
+    ['Comissões', 'Financeiro › Comissões', 'Calculadas sozinhas na entrega da OS, sobre os itens aprovados. Registre o pagamento de cada mecânico.', 'O mecânico vê só a comissão dele.'],
+    ['Relatórios', 'Financeiro › Relatórios', 'Faturamento por dia, serviços mais feitos e peças que mais vendem, no período que você escolher.', 'Compare mês a mês para ver a sazonalidade da oficina.'],
+    ['Histórico do veículo', 'Oficina › Veículos', 'Todas as OS do carro, km a km, com garantia de cada item.', 'Antes de orçar, olhe o histórico: evita trocar duas vezes a mesma peça.'],
+    ['Auditoria', 'Administração › Auditoria', 'Quem fez o quê e quando: alterações de valores, cancelamentos, reaberturas.', 'Confira quando algo “sumiu”: a auditoria mostra quem mexeu.']
+  ]}
+];
+const vistos = new Set(JSON.parse(localStorage.getItem('io-mapa-vistos') || '[]'));
+const total = RAMOS.reduce((s, r) => s + r.itens.length, 0);
+const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+RAMOS.forEach((r, ri) => {
+  const ramo = el(`<div class="ramo" style="--cor:${r.cor}" data-ramo="${ri}">
+    <button class="no-ramo" aria-expanded="true"><span class="num">${ri + 1}</span>${r.nome}<span class="seta">▾</span></button>
+    <div class="folhas">${r.itens.map((it, ii) => `<button class="folha ${vistos.has(ri + '-' + ii) ? 'vista' : ''}" data-folha="${ri}-${ii}" aria-pressed="false">${it[0]}</button>`).join('')}</div></div>`);
+  document.getElementById(r.lado).appendChild(ramo);
+});
+const atualizarConta = () => { document.getElementById('cont').textContent = `${vistos.size} de ${total} vistos`; document.getElementById('barra').style.width = (vistos.size / total * 100) + '%'; };
+function ligar() {
+  const svg = document.getElementById('lig'), m = document.getElementById('mapa').getBoundingClientRect();
+  const c = document.querySelector('.centro').getBoundingClientRect();
+  const cx = c.left + c.width / 2 - m.left, cy = c.top + c.height / 2 - m.top;
+  svg.innerHTML = [...document.querySelectorAll('.ramo')].map((ra) => {
+    const b = ra.querySelector('.no-ramo').getBoundingClientRect(), esq = ra.closest('.esq');
+    const x = (esq ? b.right : b.left) - m.left, y = b.top + b.height / 2 - m.top;
+    const sx = esq ? cx - c.width / 2 : cx + c.width / 2, mx = (sx + x) / 2;
+    return `<path d="M${sx},${cy} C${mx},${cy} ${mx},${y} ${x},${y}" stroke="${ra.style.getPropertyValue('--cor')}"/>`;
+  }).join('');
+}
+document.getElementById('mapa').addEventListener('click', (e) => {
+  const nr = e.target.closest('.no-ramo');
+  if (nr) { const ra = nr.parentElement; ra.classList.toggle('fechado'); nr.setAttribute('aria-expanded', !ra.classList.contains('fechado')); ligar(); return; }
+  const f = e.target.closest('.folha'); if (!f) return;
+  const [ri, ii] = f.dataset.folha.split('-').map(Number), r = RAMOS[ri], it = r.itens[ii];
+  document.querySelectorAll('.folha[aria-pressed=true]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+  f.setAttribute('aria-pressed', 'true'); f.classList.add('vista');
+  vistos.add(f.dataset.folha); try { localStorage.setItem('io-mapa-vistos', JSON.stringify([...vistos])); } catch (err) {}
+  atualizarConta();
+  const d = document.getElementById('detalhe'); d.style.setProperty('--cor', r.cor);
+  d.innerHTML = `<div class="icone">${ri + 1}</div><div><span class="etiqueta" style="background:${r.cor};color:#fff">${r.nome}</span>
+    <h2 style="margin-top:8px">${it[0]}</h2><span class="onde">Onde fica: ${it[1]}</span><p>${it[2]}</p><div class="dica"><b>Dica de oficina:</b> ${it[3]}</div></div>`;
+  d.style.animation = 'none'; d.offsetHeight; d.style.animation = 'surge .35s ease-out';
+  if (innerWidth <= 760) d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+atualizarConta(); ligar(); addEventListener('resize', ligar); document.fonts && document.fonts.ready.then(ligar);
+</script>
+</body>
+</html>

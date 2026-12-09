@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onde fica? — o jogo das quatro áreas</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .placar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .placar .progresso{flex:1;min-width:160px}
+  .pontos{font:700 22px/1 'Titillium Web'}
+  .carta{position:relative;margin:18px 0;padding:26px 22px 22px;min-height:150px;overflow:hidden}
+  .carta::before{content:attr(data-n);position:absolute;right:16px;top:10px;font:700 64px/1 'Titillium Web';color:var(--linha)}
+  .carta .situacao{position:relative;font:600 clamp(18px,3vw,23px)/1.3 'Titillium Web';max-width:52ch}
+  .carta.entra{animation:entra .4s cubic-bezier(.2,.8,.2,1)}
+  @keyframes entra{from{opacity:0;transform:translateX(30px) rotate(1.5deg)}to{opacity:1;transform:none}}
+  .opcoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .opcao{display:flex;align-items:center;gap:12px;text-align:left;border:2px solid var(--linha);background:var(--ficha);border-radius:14px;padding:14px;font-weight:700;transition:border-color .15s,transform .15s}
+  .opcao:hover:not(:disabled){border-color:var(--cor);transform:translateY(-2px)}
+  .opcao i{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--cor);color:#fff;font:700 15px 'Titillium Web';font-style:normal;flex:none}
+  .opcao.certa{border-color:var(--ok);background:var(--ok-fundo)}
+  .opcao.errada{border-color:var(--erro);background:var(--erro-fundo);animation:treme .35s}
+  @keyframes treme{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  .opcao:disabled{cursor:default}
+  .proximo{margin-top:14px;display:flex;justify-content:flex-end}
+  .fim{text-align:center;padding:30px 18px}
+  .fim .nota{font:700 64px/1 'Titillium Web';color:var(--azul);margin:14px 0 4px}
+  .revisao{text-align:left;margin-top:18px;display:grid;gap:8px}
+  .revisao div{border-left:4px solid var(--erro);padding:6px 10px;background:var(--papel);border-radius:0 8px 8px 0;font-size:14px}
+  @media (max-width:520px){.opcoes{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="cabeca">
+  <div><span class="etiqueta">Jogo · 12 situações</span><h1 style="margin-top:8px">Onde fica no sistema?</h1>
+    <p>Cada situação do dia a dia da oficina mora numa das quatro áreas do curso. Escolha a área certa.</p></div>
+</div>
+<div class="placar"><span class="pontos" id="pontos">0 pts</span><div class="progresso"><i id="barra" style="width:0"></i></div><span id="pos" style="font-weight:700;color:var(--suave)">1/12</span></div>
+<div id="jogo"></div>
+<script>
+const AREAS = [['C', 'Configurações iniciais', '#7b5cff'], ['K', 'Cadastros', '#0f9d7a'], ['L', 'Lançamentos', '#2a43ff'], ['R', 'Relatórios e conferências', '#e8590c']];
+const CARTAS = [
+  ['A oficina mudou de endereço e o link do orçamento ainda mostra o antigo.', 0, 'Endereço e telefone ficam em Configurações › Contato e endereço. Mudou lá, muda na OS, no recibo e no link.'],
+  ['Chegou um mecânico novo que ganha 30% sobre a mão de obra.', 1, 'Mecânico, com cor e comissão, é um cadastro (Cadastros › Mecânicos).'],
+  ['Um cliente parou o carro na porta e quer saber quanto fica a troca das pastilhas.', 2, 'É uma OS: abre pela placa, lança os itens e envia o orçamento. Isso é lançamento.'],
+  ['No fim do dia, a gaveta tem R$ 20 a menos do que deveria.', 3, 'É conferência: Caixa do dia › Fechar caixa mostra a diferença entre o contado e o esperado.'],
+  ['Você quer que a troca de óleo seja lembrada a cada 10.000 km.', 1, 'O “refazer a cada” fica no cadastro do serviço (Cadastros › Serviços).'],
+  ['A distribuidora mandou o XML da nota de 40 itens.', 2, 'Importar a nota é um lançamento: Estoque › Notas de compra. O estoque e as contas a pagar sobem juntos.'],
+  ['O dono quer saber quais serviços mais saíram no trimestre.', 3, 'Relatórios, com o período escolhido: serviços mais feitos e peças que mais vendem.'],
+  ['A recepcionista não deveria ver o resultado financeiro do mês.', 0, 'É o perfil do usuário (Administração › Usuários). Recepção não vê o Financeiro.'],
+  ['Pagou a conta de energia de R$ 389,90.', 2, 'Despesa é lançamento: Financeiro › Despesas.'],
+  ['Um cliente vendeu o carro e o novo dono vai continuar vindo à oficina.', 1, 'No cadastro do veículo, troque o dono: o histórico do carro continua junto.'],
+  ['Alguém cancelou uma OS e ninguém assume.', 3, 'A Auditoria mostra quem fez o quê e quando. É conferência.'],
+  ['O checklist de entrada precisa incluir “estepe”.', 0, 'O checklist padrão fica em Configurações › OS e mensagens, um item por linha.']
+].sort(() => Math.random() - .5);
+let i = 0, pontos = 0, sequencia = 0; const erros = [];
+const jogo = document.getElementById('jogo');
+function mostrar() {
+  document.getElementById('pos').textContent = `${i + 1}/${CARTAS.length}`;
+  document.getElementById('barra').style.width = (i / CARTAS.length * 100) + '%';
+  const [txt] = CARTAS[i];
+  jogo.innerHTML = `<section class="ficha carta entra" data-n="${String(i + 1).padStart(2, '0')}"><span class="etiqueta" style="margin-bottom:10px">Situação</span><p class="situacao">${txt}</p></section>
+    <div class="opcoes">${AREAS.map((a, k) => `<button class="opcao" data-k="${k}" style="--cor:${a[2]}"><i>${a[0]}</i>${a[1]}</button>`).join('')}</div><div id="ret"></div>`;
+}
+jogo.addEventListener('click', (e) => {
+  const b = e.target.closest('.opcao');
+  if (b && !b.disabled) {
+    const [txt, certa, porque] = CARTAS[i], k = Number(b.dataset.k), acertou = k === certa;
+    jogo.querySelectorAll('.opcao').forEach((o) => { o.disabled = true; if (Number(o.dataset.k) === certa) o.classList.add('certa'); });
+    if (!acertou) { b.classList.add('errada'); sequencia = 0; erros.push([txt, AREAS[certa][1], porque]); }
+    else { sequencia++; pontos += 10 + (sequencia >= 3 ? 5 : 0); }
+    document.getElementById('pontos').textContent = pontos + ' pts';
+    document.getElementById('pontos').style.animation = 'pulso .35s';
+    setTimeout(() => (document.getElementById('pontos').style.animation = ''), 400);
+    document.getElementById('ret').innerHTML = `<div class="retorno ${acertou ? 'ok' : 'erro'}">${acertou ? (sequencia >= 3 ? `Certo! Sequência de ${sequencia}: +5 de bônus. ` : 'Certo! ') : `Era ${AREAS[certa][1]}. `}<span style="font-weight:500;color:var(--tinta)">${porque}</span></div>
+      <div class="proximo"><button class="botao" id="prox">${i + 1 < CARTAS.length ? 'Próxima situação →' : 'Ver resultado'}</button></div>`;
+    document.getElementById('prox').focus();
+    return;
+  }
+  if (e.target.id === 'prox') { i++; i < CARTAS.length ? mostrar() : fim(); }
+  if (e.target.id === 'denovo') location.reload();
+});
+function fim() {
+  document.getElementById('barra').style.width = '100%';
+  const acertos = CARTAS.length - erros.length;
+  const selo = acertos === CARTAS.length ? ['Mestre da oficina', 'ok'] : acertos >= 9 ? ['Aprovado', 'ok'] : ['Revisar', 'erro'];
+  jogo.innerHTML = `<section class="ficha fim" style="margin-top:18px"><span class="carimbo ${selo[1]}">${selo[0]}</span><div class="nota">${acertos}/${CARTAS.length}</div>
+    <p style="margin:0;color:var(--suave)">${pontos} pontos${acertos === CARTAS.length ? ' · sem nenhum erro!' : ''}</p>
+    ${erros.length ? `<div class="revisao"><b>Para revisar:</b>${erros.map((x) => `<div><b>${x[0]}</b><br>Área certa: ${x[1]}. ${x[2]}</div>`).join('')}</div>` : ''}
+    <button class="botao" id="denovo" style="margin-top:18px">Jogar de novo</button></section>`;
+}
+mostrar();
+</script>
+</body>
+</html>

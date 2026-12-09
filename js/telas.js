@@ -2,7 +2,7 @@
 import { sb, estado, carregarSessao, gestor } from './supabase.js';
 import { telaTarefa, telaForum, navCurso } from './atividades.js';
 import { emEdicao, definirEdicao, podeEditar, salaEdicao, barraEdicao, novoCurso } from './edicao.js';
-import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo, incorporarH5P, htmlSeguro } from './ui.js';
+import { esc, icone, iconeAtividade, TIPOS, avisar, abrirJanela, fecharJanela, moeda, data, dataHora, estrelas, incorporarVideo, incorporarH5P, htmlSeguro, ehArquivoVideo, playerVideo } from './ui.js';
 
 const app = () => document.getElementById('app');
 const ir = (rota) => { location.hash = rota; };
@@ -310,7 +310,7 @@ export async function telaSala(id) {
     if (lv) {
       e.preventDefault();
       const a = topicos.flatMap((t) => t.atividades).find((x) => x.id === lv.dataset.video);
-      abrirJanela(a.titulo, `<div class="video-janela"><iframe src="${esc(incorporarVideo(a.url))}?autoplay=1" title="${esc(a.titulo)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      abrirJanela(a.titulo, `<div class="video-janela${ehArquivoVideo(a.url) ? ' com-arquivo' : ''}">${playerVideo(a.url, a.titulo, { autoplay: true, classe: '' })}</div>
         ${a.descricao ? `<div class="conteudo-rico" style="margin-top:14px">${htmlSeguro(a.descricao)}</div>` : ''}`, 'larga');
       document.getElementById('janela').onclick = null;
       if (a.conclusao === 'visualizar' && !feitas.has(a.id)) {
@@ -354,7 +354,7 @@ export async function telaAtividade(cursoId, id) {
   if (a.tipo === 'forum') return telaForum(cursoId, a);
   let corpo;
   const embed = incorporarVideo(a.url);
-  if (embed) corpo = `<iframe class="video" src="${esc(embed)}" title="${esc(a.titulo)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  if (embed) corpo = playerVideo(a.url, a.titulo);
   else if (a.tipo === 'video') corpo = '<div class="vazio">O vídeo desta aula ainda não foi configurado pelo professor.</div>';
   else if (a.url) corpo = `<div class="conteudo-rico">${htmlSeguro(a.descricao)}</div><a class="botao" href="${esc(a.url)}" target="_blank" rel="noopener">${icone('url')}Abrir link</a>`;
   else if (a.arquivo_path) {
@@ -579,7 +579,8 @@ async function telaAtividadeExtra(cursoId, a, capituloAtual = 0) {
   }
   if (a.tipo === 'h5p') {
     const src = incorporarH5P(a.url);
-    corpo = `${intro}${src ? `<div class="h5p"><iframe src="${esc(src)}" title="${esc(a.titulo)}" allowfullscreen allow="fullscreen"></iframe></div>` : '<div class="vazio">Link do H5P inválido.</div>'}`;
+    const local = src && src.startsWith('/');
+    corpo = `${intro}${src ? `<div class="h5p${local ? ' local' : ''}"><iframe src="${esc(src)}" title="${esc(a.titulo)}" allowfullscreen allow="fullscreen"${local ? ' data-ajustar' : ''}></iframe></div>` : '<div class="vazio">Link do H5P inválido.</div>'}`;
     if (a.conclusao === 'visualizar') concluir();
   }
   if (a.tipo === 'escolha') {
@@ -616,9 +617,21 @@ async function telaAtividadeExtra(cursoId, a, capituloAtual = 0) {
   }
 
   app().innerHTML = `<div class="pagina">${cab}${a.tipo === 'livro' ? intro : ''}${corpo}${voltar}</div>`;
+  ajustarIframes(app());
   app().onclick = (e) => {
     const b = e.target.closest('[data-cap]');
     if (b) { telaAtividadeExtra(cursoId, a, Number(b.dataset.cap)); window.scrollTo(0, 0); }
     if (e.target.closest('#entrar-aula')) concluir();
   };
+}
+
+// Interativos da mesma origem crescem com o conteúdo (sem barra de rolagem dentro da página)
+export function ajustarIframes(raiz) {
+  raiz.querySelectorAll('iframe[data-ajustar]').forEach((f) => {
+    const medir = () => { try { const d = f.contentDocument; if (d?.body) f.style.height = Math.max(420, d.documentElement.scrollHeight) + 'px'; } catch (e) {} };
+    f.addEventListener('load', () => {
+      medir();
+      try { new ResizeObserver(medir).observe(f.contentDocument.body); } catch (e) {}
+    });
+  });
 }

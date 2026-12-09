@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador: a OS da Denise</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .trilha{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:4px 0 18px}
+  .trilha span{position:relative;text-align:center;font-size:11.5px;font-weight:700;color:var(--suave);padding-top:22px}
+  .trilha span::before{content:"";position:absolute;top:0;left:0;right:0;height:10px;border-radius:999px;background:var(--linha);transition:background .4s}
+  .trilha span.feita::before{background:var(--ok)}
+  .trilha span.atual{color:var(--azul)}
+  .trilha span.atual::before{background:var(--azul);animation:pulso 1.4s infinite}
+  .palco{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:18px;align-items:start}
+  .cena .quem{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .cena .avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 16px 'Titillium Web';flex:none}
+  .cena .fala{font:600 clamp(17px,2.6vw,21px)/1.35 'Titillium Web';margin:0 0 6px}
+  .cena .pergunta{color:var(--suave);font-weight:700;margin:14px 0 10px}
+  .acoes{display:grid;gap:9px}
+  .acao{text-align:left;border:2px solid var(--linha);background:var(--ficha);border-radius:12px;padding:12px 14px;font-weight:700;transition:border-color .15s,transform .15s;display:flex;gap:10px;align-items:center}
+  .acao:hover:not(:disabled){border-color:var(--azul);transform:translateX(3px)}
+  .acao .tecla{width:26px;height:26px;border-radius:8px;background:var(--papel);border:1px solid var(--linha);display:grid;place-items:center;font-size:12px;flex:none}
+  .acao.certa{border-color:var(--ok);background:var(--ok-fundo)}
+  .acao.errada{border-color:var(--erro);background:var(--erro-fundo)}
+  .acao:disabled{cursor:default}
+  /* A ficha da OS, que vai sendo preenchida */
+  .os{position:sticky;top:12px;font-size:14px;overflow:hidden}
+  .os .topo-os{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:2px dashed var(--linha);padding-bottom:10px;margin-bottom:10px}
+  .os .numero{font:700 20px 'Titillium Web'}
+  .status{display:inline-block;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800;background:var(--papel);border:1px solid var(--linha);transition:all .3s}
+  .os dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 10px}
+  .os dt{color:var(--suave);font-weight:700;font-size:12.5px} .os dd{margin:0;font-weight:600}
+  .itens{list-style:none;margin:0;padding:0;border-top:1px solid var(--linha)}
+  .itens li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--linha);animation:surge .35s}
+  .itens li.recusado{color:var(--suave);text-decoration:line-through}
+  .itens small{display:block;color:var(--suave);font-weight:600;text-decoration:none}
+  .total{display:flex;justify-content:space-between;font:700 18px 'Titillium Web';margin-top:10px}
+  .sozinho{margin-top:12px;display:grid;gap:6px}
+  .sozinho div{background:color-mix(in srgb,var(--ambar) 15%,transparent);border-radius:9px;padding:7px 10px;font-size:13px;font-weight:600;animation:surge .4s}
+  .sozinho div::before{content:"⚙ ";color:var(--ambar-escuro)}
+  .os.com-carimbo{padding-bottom:78px}
+  .carimbo-os{position:absolute;right:18px;bottom:20px;font-size:22px;padding:8px 16px;animation:carimba .45s cubic-bezier(.3,1.6,.5,1)}
+  @keyframes carimba{from{transform:scale(2.2) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(-6deg);opacity:.9}}
+  .vazio-os{color:var(--suave);text-align:center;padding:24px 0}
+  @media (max-width:760px){.cabeca>div:last-child{text-align:left!important}.palco{grid-template-columns:1fr}.os{position:static}.trilha span{font-size:0;padding-top:12px}}
+</style>
+</head>
+<body>
+<div class="cabeca">
+  <div><span class="etiqueta">Simulador</span><h1 style="margin-top:8px">A OS da Denise, do começo ao fim</h1>
+    <p>Você está na recepção. A cada cena, escolha o que fazer no sistema e veja a ordem de serviço ganhar vida ao lado.</p></div>
+  <div style="text-align:right"><div class="pontos" id="pts" style="font:700 24px 'Titillium Web'">0 acertos</div><small style="color:var(--suave);font-weight:700">de primeira</small></div>
+</div>
+<div class="trilha" id="trilha"></div>
+<div class="palco">
+  <section class="ficha cena" id="cena"></section>
+  <aside class="ficha os" id="os" aria-live="polite"></aside>
+</div>
+<script>
+const ETAPAS = ['Orçamento', 'Aguardando', 'Aprovada', 'Em execução', 'Pronta', 'Entregue'];
+const CORES_STATUS = { 'Orçamento': '#5a6283', 'Aguardando aprovação': '#9a6400', 'Aprovada': '#2a43ff', 'Em execução': '#7b5cff', 'Pronta': '#0c9c62', 'Entregue': '#14239e' };
+const estado = { status: null, etapa: -1, itens: [], dados: null, pagamentos: [], sozinho: [], carimbo: null };
+const moeda = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const CENAS = [
+  { quem: ['D', 'Denise Miranda', '#e8590c'], fala: '“Bom dia! O Polo está fazendo um barulho quando eu freio.”', nota: 'Placa RTA2B19 · 52.300 km',
+    pergunta: 'O carro acabou de chegar. O que você faz primeiro?',
+    acoes: [['Abro uma OS pela placa, anoto o km e o relato', true, 'Isso. A placa já traz o carro e a dona. Relato e checklist de entrada protegem a oficina e a cliente.'],
+             ['Lanço uma venda balcão com as pastilhas', false, 'Venda balcão é para peça sem carro. Com o carro na oficina, é OS.'],
+             ['Anoto no caderno e lanço no sistema à noite', false, 'Sem OS, o carro não aparece no pátio e o checklist de entrada se perde.']],
+    efeito: () => { estado.status = 'Orçamento'; estado.etapa = 0; estado.dados = [['Placa', 'RTA2B19 · VW Polo'], ['Cliente', 'Denise Miranda'], ['Km', '52.300'], ['Relato', 'Barulho ao frear']]; } },
+  { quem: ['W', 'Wanderley, mecânico', '#0f9d7a'], fala: '“Pastilhas no limite. E o alinhamento está puxando para a direita.”',
+    pergunta: 'Como transformar o diagnóstico em orçamento?',
+    acoes: [['Lanço os serviços e a peça do catálogo na OS', true, 'O preço vem do catálogo e o total separa mão de obra e peças.'],
+             ['Digito um valor total na observação', false, 'Sem itens, não tem aprovação por item, baixa de estoque nem comissão.'],
+             ['Entrego o carro e cobro depois', false, 'Ainda nem foi aprovado. Primeiro o orçamento.']],
+    efeito: () => { estado.itens = [{ n: 'Troca de pastilhas', t: 'Serviço', v: 120 }, { n: 'Pastilha de freio dianteira', t: 'Peça · estoque 8', v: 210 }, { n: 'Alinhamento', t: 'Serviço', v: 90 }]; } },
+  { quem: ['D', 'Denise Miranda', '#e8590c'], fala: '“Vou para o trabalho. Me manda o orçamento?”',
+    pergunta: 'A cliente não vai ficar na oficina. E agora?',
+    acoes: [['Envio o orçamento pelo WhatsApp, com o link', true, 'Ela vê cada item no celular e aprova tudo ou só uma parte.'],
+             ['Imprimo e espero ela voltar', false, 'O carro fica parado no pátio até ela voltar. O link resolve em minutos.'],
+             ['Ligo, explico e anoto “ok” na OS', false, 'Aprovação por telefone não fica registrada no nome dela. O link fica.']],
+    efeito: () => { estado.status = 'Aguardando aprovação'; estado.etapa = 1; estado.sozinho.push('Link do orçamento enviado para o celular da Denise'); } },
+  { quem: ['D', 'Denise Miranda', '#e8590c'], fala: '“Aprovei só as pastilhas. O alinhamento fica para o mês que vem.”', nota: 'Resposta chegou pelo link',
+    pergunta: 'A resposta já está na OS. Qual o próximo passo?',
+    acoes: [['Inicio o serviço só com o que foi aprovado', true, 'O alinhamento fica recusado e não entra no total. A peça aprovada sai do estoque.'],
+             ['Faço o alinhamento também, ela vai gostar', false, 'Serviço não aprovado não se cobra. A confiança da cliente vale mais.'],
+             ['Cancelo a OS e abro outra só com as pastilhas', false, 'Não precisa: a OS já separa o aprovado do recusado.']],
+    efeito: () => { estado.status = 'Em execução'; estado.etapa = 3; estado.itens[2].recusado = true; estado.sozinho.push('Resposta registrada no nome de Denise Miranda'); estado.sozinho.push('Pastilha saiu do estoque: 8 → 7'); } },
+  { quem: ['W', 'Wanderley, mecânico', '#0f9d7a'], fala: '“Pronto! Pastilhas trocadas e testado na rua.”',
+    pergunta: 'O serviço acabou. O que fazer?',
+    acoes: [['Marco como pronta e aviso a Denise pelo WhatsApp', true, 'O cartão vai para a coluna Pronta e a cliente sabe que pode buscar.'],
+             ['Entrego direto, sem registrar', false, 'Sem receber e sem entregar no sistema, o caixa e a comissão não fecham.'],
+             ['Deixo em execução até ela chegar', false, 'O pátio ficaria mentindo: o carro está pronto.']],
+    efeito: () => { estado.status = 'Pronta'; estado.etapa = 4; estado.sozinho.push('Mensagem “seu carro está pronto” aberta no WhatsApp'); } },
+  { quem: ['D', 'Denise Miranda', '#e8590c'], fala: '“Faço R$ 100 no Pix e o resto em dinheiro, pode ser?”', nota: 'Total aprovado: R$ 330,00',
+    pergunta: 'Como registrar esse pagamento?',
+    acoes: [['Recebo dividindo: R$ 100 no Pix e R$ 230 em dinheiro', true, 'Cada forma no seu lugar: o Pix na conta, o dinheiro na gaveta do caixa do dia.'],
+             ['Lanço tudo como dinheiro para simplificar', false, 'A gaveta ficaria com R$ 100 a mais que o real no fechamento.'],
+             ['Lanço R$ 330 como despesa', false, 'Despesa é dinheiro que sai. Aqui, ele está entrando.']],
+    efeito: () => { estado.pagamentos = [['Pix', 100], ['Dinheiro', 230]]; estado.sozinho.push('Caixa do dia: + R$ 100 no Pix e + R$ 230 na gaveta'); } },
+  { quem: ['D', 'Denise Miranda', '#e8590c'], fala: '“Obrigada! Até a próxima.”', nota: 'Km na saída: 52.318',
+    pergunta: 'Última etapa:',
+    acoes: [['Entrego o veículo informando o km de saída', true, 'Fecha a OS, agenda a próxima revisão, registra a garantia e calcula a comissão.'],
+             ['Deixo a OS aberta, vai que ela volta', false, 'OS aberta não gera comissão nem revisão, e o pátio fica poluído.'],
+             ['Apago a OS, já está paga', false, 'O histórico do carro e a garantia dependem dela.']],
+    efeito: () => { estado.status = 'Entregue'; estado.etapa = 5; estado.carimbo = 'Entregue'; estado.sozinho.push('Próxima revisão agendada'); estado.sozinho.push('Garantia registrada para cada item'); estado.sozinho.push('Comissão do Wanderley: R$ 36,00 (30% de R$ 120)'); } }
+];
+let n = 0, acertos = 0, errouNesta = false;
+function pintarTrilha() {
+  document.getElementById('trilha').innerHTML = ETAPAS.map((e, k) => `<span class="${k < estado.etapa || estado.etapa === 5 ? 'feita' : k === estado.etapa ? 'atual' : ''}">${e}</span>`).join('');
+}
+function pintarOS() {
+  const os = document.getElementById('os'); os.classList.toggle('com-carimbo', !!estado.carimbo);
+  if (!estado.dados) { os.innerHTML = `<div class="topo-os"><span class="numero">OS nº —</span></div><div class="vazio-os">A ordem de serviço aparece aqui<br>quando você abrir a OS.</div>`; return; }
+  const ativos = estado.itens.filter((i) => !i.recusado), tot = ativos.reduce((s, i) => s + i.v, 0);
+  const pago = estado.pagamentos.reduce((s, p) => s + p[1], 0);
+  os.innerHTML = `<div class="topo-os"><span class="numero">OS nº 21</span><span class="status" style="color:${CORES_STATUS[estado.status]};border-color:${CORES_STATUS[estado.status]}">${estado.status}</span></div>
+    <dl>${estado.dados.map((d) => `<dt>${d[0]}</dt><dd>${d[1]}</dd>`).join('')}</dl>
+    ${estado.itens.length ? `<ul class="itens">${estado.itens.map((i) => `<li class="${i.recusado ? 'recusado' : ''}"><span>${i.n}<small>${i.recusado ? 'recusado pela cliente' : i.t}</small></span><b>${moeda(i.v)}</b></li>`).join('')}</ul>
+      <div class="total"><span>Total</span><span>${moeda(tot)}</span></div>` : ''}
+    ${estado.pagamentos.length ? `<div style="margin-top:8px;font-weight:700;color:var(--ok)">${estado.pagamentos.map((p) => `${p[0]} ${moeda(p[1])}`).join(' + ')} · pago ${moeda(pago)}</div>` : ''}
+    ${estado.sozinho.length ? `<div class="sozinho"><b style="font-size:12px;color:var(--suave)">O SISTEMA FEZ SOZINHO</b>${estado.sozinho.map((s) => `<div>${s}</div>`).join('')}</div>` : ''}
+    ${estado.carimbo ? `<span class="carimbo ok carimbo-os">${estado.carimbo}</span>` : ''}`;
+}
+function cena() {
+  const c = CENAS[n]; errouNesta = false;
+  const ordem = c.acoes.map((a, k) => k).sort(() => Math.random() - .5);
+  document.getElementById('cena').innerHTML = `<span class="etiqueta" style="margin-bottom:12px">Cena ${n + 1} de ${CENAS.length}</span>
+    <div class="quem" style="margin-top:12px"><span class="avatar" style="background:${c.quem[2]}">${c.quem[0]}</span><div><b>${c.quem[1]}</b>${c.nota ? `<div style="font-size:12.5px;color:var(--suave);font-weight:700">${c.nota}</div>` : ''}</div></div>
+    <p class="fala">${c.fala}</p><p class="pergunta">${c.pergunta}</p>
+    <div class="acoes">${ordem.map((k, j) => `<button class="acao" data-k="${k}"><span class="tecla">${'ABC'[j]}</span>${c.acoes[k][0]}</button>`).join('')}</div><div id="ret"></div>`;
+}
+document.getElementById('cena').addEventListener('click', (e) => {
+  const b = e.target.closest('.acao');
+  if (b && !b.disabled) {
+    const c = CENAS[n], a = c.acoes[Number(b.dataset.k)];
+    if (!a[1]) { b.classList.add('errada'); b.disabled = true; errouNesta = true;
+      document.getElementById('ret').innerHTML = `<div class="retorno erro">Hmm… ${a[2]} Tente outra.</div>`; return; }
+    b.classList.add('certa'); document.querySelectorAll('.acao').forEach((x) => (x.disabled = true));
+    if (!errouNesta) acertos++;
+    document.getElementById('pts').textContent = `${acertos} acerto${acertos === 1 ? '' : 's'}`;
+    c.efeito(); pintarTrilha(); pintarOS();
+    document.getElementById('ret').innerHTML = `<div class="retorno ok">${a[2]}</div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="botao" id="seguir">${n + 1 < CENAS.length ? 'Próxima cena →' : 'Ver o resumo'}</button></div>`;
+    document.getElementById('seguir').focus();
+    return;
+  }
+  if (e.target.id === 'seguir') { n++; if (n < CENAS.length) { cena(); if (innerWidth <= 760) document.getElementById('cena').scrollIntoView({ behavior: 'smooth' }); } else fim(); }
+  if (e.target.id === 'denovo') location.reload();
+});
+function fim() {
+  const selo = acertos === CENAS.length ? 'Recepção nota 10' : acertos >= 5 ? 'Muito bem' : 'Vale repetir';
+  document.getElementById('cena').innerHTML = `<span class="etiqueta">Resumo</span><h2 style="font-size:26px;margin:12px 0 6px">A Denise saiu de carro pronto e recibo na mão.</h2>
+    <p style="color:var(--suave);margin:0 0 14px">Você acertou <b>${acertos} de ${CENAS.length}</b> cenas de primeira.</p>
+    <span class="carimbo ${acertos >= 5 ? 'ok' : 'erro'}">${selo}</span>
+    <p style="margin:18px 0 0">Repare na ficha: cada clique da recepção fez o sistema trabalhar sozinho — estoque, caixa, revisão, garantia e comissão. É isso que a gente vai praticar no bloco de Lançamentos.</p>
+    <button class="botao sec" id="denovo" style="margin-top:16px">Simular de novo</button>`;
+}
+pintarTrilha(); pintarOS(); cena();
+</script>
+</body>
+</html>
