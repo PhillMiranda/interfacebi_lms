@@ -40,7 +40,7 @@ export const TIPOS = {
   arquivo: ['Arquivo', 'conteudo'], url: ['URL', 'conteudo'], video: ['Vídeo', 'conteudo'], pagina: ['Página', 'conteudo'],
   pasta: ['Pasta', 'conteudo'], livro: ['Livro', 'conteudo'], rotulo: ['Área de texto e mídia', 'conteudo'],
   tarefa: ['Tarefa', 'avaliacao'], questionario: ['Questionário', 'avaliacao'], forum: ['Fórum', 'colaboracao'],
-  escolha: ['Escolha', 'comunicacao'], h5p: ['H5P', 'interativa'], videoconferencia: ['Videoconferência', 'comunicacao'],
+  escolha: ['Escolha', 'comunicacao'], h5p: ['Interativo', 'interativa'], videoconferencia: ['Videoconferência', 'comunicacao'],
   glossario: ['Glossário', 'colaboracao'], wiki: ['Wiki', 'colaboracao'], licao: ['Lição', 'interativa'], pesquisa: ['Pesquisa', 'comunicacao'],
   basedados: ['Base de dados', 'colaboracao'], scorm: ['Pacote SCORM', 'interativa'], lti: ['Ferramenta externa', 'interativa'], laboratorio: ['Laboratório de avaliação', 'avaliacao']
 };
@@ -79,7 +79,22 @@ export function incorporarVideo(url) {
   if (m) return `https://player.vimeo.com/video/${m[1]}`;
   m = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
   if (m) return `https://drive.google.com/file/d/${m[1]}/preview`;
+  if (ehArquivoVideo(url)) return url;
   return null;
+}
+
+// Vídeo em arquivo (MP4/WebM) hospedado no próprio LMS (/cursos/...) ou em endereço https
+export const ehArquivoVideo = (url) => /^(\/[\w\-./]+|https:\/\/[^\s?#]+)\.(mp4|webm)(\?.*)?$/i.test(url || '');
+
+// Player do vídeo: <video> para arquivo, <iframe> para YouTube, Vimeo e Drive
+export function playerVideo(url, titulo, { autoplay = false, classe = 'video' } = {}) {
+  const src = incorporarVideo(url);
+  if (!src) return '';
+  if (ehArquivoVideo(url)) {
+    const poster = url.replace(/\/videos\/([\w-]+)\.(mp4|webm)$/i, '/img/poster-$1.webp');
+    return `<video class="${classe} arquivo" src="${esc(src)}" ${poster !== url ? `poster="${esc(poster)}"` : ''} controls playsinline preload="metadata" ${autoplay ? 'autoplay' : ''} title="${esc(titulo)}"></video>`;
+  }
+  return `<iframe class="${classe}" src="${esc(src)}${autoplay ? '?autoplay=1' : ''}" title="${esc(titulo)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
 }
 
 // ---------------------------------------------------------------- HTML seguro
@@ -102,7 +117,7 @@ export function htmlSeguro(texto) {
   if (!texto) return '';
   if (!temHtml(texto)) return String(texto).split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
   prepararPurificador();
-  return DOMPurify.sanitize(texto, { ADD_TAGS: ['iframe'], ADD_ATTR: ['allow', 'allowfullscreen', 'frameborder', 'target'], FORBID_ATTR: ['onerror', 'onload'] });
+  return DOMPurify.sanitize(texto, { ADD_TAGS: ['iframe'], ADD_ATTR: ['allow', 'allowfullscreen', 'frameborder', 'target', 'playsinline'], FORBID_ATTR: ['onerror', 'onload'] });
 }
 
 // H5P por link de incorporação (h5p.com, h5p.org ou Lumi Cloud)
@@ -112,5 +127,7 @@ export function incorporarH5P(url) {
     const u = new URL(url);
     if (u.protocol === 'https:' && /(^|\.)(h5p\.com|h5p\.org|lumi\.education|lumi\.cloud)$/.test(u.hostname)) return u.href;
   } catch (e) {}
+  // Interativo publicado junto com o LMS (pasta /cursos): mesma origem, abre sem restrição
+  if (/^\/cursos\/[\w\-./]+\.html$/.test(url)) return url;
   return null;
 }

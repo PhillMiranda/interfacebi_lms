@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checklist de implantação</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .topo{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;margin-bottom:18px}
+  .anel{--v:0;width:112px;height:112px;border-radius:50%;display:grid;place-items:center;
+    background:conic-gradient(var(--azul) calc(var(--v)*1%),var(--linha) 0);transition:--v .6s}
+  .anel>div{width:88px;height:88px;border-radius:50%;background:var(--ficha);display:grid;place-items:center;text-align:center}
+  .anel b{font:700 28px/1 'Titillium Web'} .anel small{display:block;font-size:11px;color:var(--suave);font-weight:700}
+  .etapa{margin-bottom:14px}
+  .etapa header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .etapa header h2{font-size:19px}
+  .etapa header .quando{margin-left:auto;font-size:12px;font-weight:700;color:var(--suave)}
+  .item{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;padding:11px 4px;border-top:1px dashed var(--linha);cursor:pointer}
+  .item:first-of-type{border-top:0}
+  .item input{appearance:none;width:26px;height:26px;margin:1px 0 0;border:2px solid var(--linha);border-radius:8px;display:grid;place-items:center;cursor:pointer;transition:all .2s;background:var(--ficha)}
+  .item input:checked{background:var(--ok);border-color:var(--ok)}
+  .item input:checked::after{content:"";width:7px;height:13px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
+  .item b{display:block;font-weight:700}
+  .item span{color:var(--suave);font-size:14px}
+  .item.feito b{text-decoration:line-through;text-decoration-color:var(--ok);text-decoration-thickness:2px}
+  .final{display:none;text-align:center;padding:26px 18px}
+  .final.mostrar{display:block;animation:surge .4s}
+  .final h2{font-size:26px;margin:12px 0 6px}
+  .confete{position:fixed;top:-12px;width:9px;height:14px;border-radius:2px;animation:cai linear forwards;pointer-events:none}
+  @keyframes cai{to{transform:translateY(110vh) rotate(720deg)}}
+  @media (max-width:560px){.topo{grid-template-columns:1fr;justify-items:start}}
+</style>
+</head>
+<body>
+<div class="topo">
+  <div class="anel" id="anel"><div><span><b id="pct">0%</b><small>PRONTO</small></span></div></div>
+  <div><span class="etiqueta">Checklist de implantação</span><h1 style="margin-top:8px;font-size:clamp(22px,4vw,30px)">Sua oficina pronta para a primeira OS</h1>
+    <p style="color:var(--suave);margin:6px 0 0">Marque cada passo quando fizer no sistema. O progresso fica guardado neste navegador.</p></div>
+</div>
+<div id="lista"></div>
+<section class="ficha final" id="final">
+  <span class="carimbo ok">Implantado</span>
+  <h2>Oficina no ar!</h2>
+  <p style="color:var(--suave);margin:0 auto;max-width:46ch">Você configurou tudo o que a primeira ordem de serviço precisa. Agora siga para o bloco de Cadastros.</p>
+  <button class="botao sec" id="zerar" style="margin-top:16px">Recomeçar o checklist</button>
+</section>
+<script>
+const ETAPAS = [
+  ['A oficina', 'Dia 1 · 15 min', [
+    ['Conferir nome, CNPJ e horário', 'Configurações › Identificação'],
+    ['Colocar telefone, WhatsApp e endereço', 'Saem na OS impressa e no link do orçamento'],
+    ['Enviar a logo e escolher as cores', 'Configurações › Identidade visual'],
+    ['Escrever o checklist de entrada', 'Configurações › OS e mensagens: um item por linha'],
+    ['Definir os termos impressos na OS', 'Garantia, prazo para retirar o carro, peças trocadas']
+  ]],
+  ['A equipe', 'Dia 1 · 10 min', [
+    ['Cadastrar os mecânicos com cor e comissão', 'Cadastros › Mecânicos'],
+    ['Convidar a recepção e o financeiro', 'Administração › Usuários: cada um recebe um e-mail'],
+    ['Ajustar o tempo de desconexão', 'Configurações › Segurança']
+  ]],
+  ['O catálogo', 'Semana 1', [
+    ['Cadastrar os 10 serviços que mais saem', 'Com o preço da mão de obra'],
+    ['Preencher o “refazer a cada” da troca de óleo', 'É o que faz as revisões aparecerem sozinhas'],
+    ['Lançar as peças de giro com estoque mínimo', 'Ou importar a última nota de compra pelo XML']
+  ]],
+  ['A vitrine', 'Semana 1', [
+    ['Escrever o “sobre” e as redes sociais', 'Configurações › Identificação'],
+    ['Escolher o que aparece na página', 'As chaves logo abaixo das redes sociais'],
+    ['Copiar o endereço da página e pôr na bio do Instagram', 'O botão Copiar fica na tela inicial']
+  ]]
+];
+const chave = 'io-checklist-implantacao';
+let feitos = new Set(); try { feitos = new Set(JSON.parse(localStorage.getItem(chave) || '[]')); } catch (e) {}
+const total = ETAPAS.reduce((s, e) => s + e[2].length, 0);
+const lista = document.getElementById('lista');
+lista.innerHTML = ETAPAS.map((e, ei) => `<section class="ficha etapa"><header><span class="etiqueta">${ei + 1}</span><h2>${e[0]}</h2><span class="quando">${e[1]}</span></header>
+  ${e[2].map((it, ii) => { const id = ei + '-' + ii; return `<label class="item ${feitos.has(id) ? 'feito' : ''}"><input type="checkbox" data-id="${id}" ${feitos.has(id) ? 'checked' : ''}><div><b>${it[0]}</b><span>${it[1]}</span></div></label>`; }).join('')}</section>`).join('');
+let jaComemorou = feitos.size === total;
+function pintar() {
+  const p = Math.round(feitos.size / total * 100);
+  document.getElementById('anel').style.setProperty('--v', p);
+  document.getElementById('pct').textContent = p + '%';
+  document.getElementById('final').classList.toggle('mostrar', p === 100);
+  if (p === 100 && !jaComemorou) { jaComemorou = true; confete(); document.getElementById('final').scrollIntoView({ behavior: 'smooth' }); }
+  if (p < 100) jaComemorou = false;
+}
+function confete() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cores = ['#2a43ff', '#ffb020', '#0c9c62', '#7b5cff', '#e8590c'];
+  for (let i = 0; i < 90; i++) {
+    const c = document.createElement('i'); c.className = 'confete';
+    c.style.left = Math.random() * 100 + 'vw'; c.style.background = cores[i % cores.length];
+    c.style.animationDuration = 1.6 + Math.random() * 1.8 + 's'; c.style.animationDelay = Math.random() * .4 + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 4200);
+  }
+}
+lista.addEventListener('change', (e) => {
+  const id = e.target.dataset.id; if (!id) return;
+  e.target.checked ? feitos.add(id) : feitos.delete(id);
+  e.target.closest('.item').classList.toggle('feito', e.target.checked);
+  try { localStorage.setItem(chave, JSON.stringify([...feitos])); } catch (err) {}
+  pintar();
+});
+document.getElementById('zerar').onclick = () => { feitos.clear(); try { localStorage.removeItem(chave); } catch (e) {} lista.querySelectorAll('input').forEach((i) => { i.checked = false; i.closest('.item').classList.remove('feito'); }); pintar(); scrollTo({ top: 0, behavior: 'smooth' }); };
+pintar();
+</script>
+</body>
+</html>
