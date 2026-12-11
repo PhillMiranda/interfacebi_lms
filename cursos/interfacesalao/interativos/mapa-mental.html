@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa mental do InterfaceSalão</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .mapa{position:relative;display:grid;grid-template-columns:1fr minmax(150px,200px) 1fr;gap:28px 56px;align-items:center}
+  .lado{display:grid;gap:22px}
+  .lado.esq{justify-items:end}
+  svg.ligacoes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  svg.ligacoes path{fill:none;stroke-width:2.5;stroke-linecap:round;opacity:.55;transition:opacity .3s}
+  .centro{position:relative;z-index:1;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;text-align:center;padding:18px;
+    background:radial-gradient(120% 90% at 20% 15%,#2a43ff 0%,#14239e 55%,#0b1660 100%);color:#fff;box-shadow:0 18px 40px -16px #14239e}
+  .centro b{font:700 clamp(17px,2.2vw,22px)/1.05 'Titillium Web'}
+  .centro small{display:block;color:#c9d0ff;font-size:12px;margin-top:6px}
+  .ramo{position:relative;z-index:1;display:grid;gap:10px;max-width:340px;width:100%;justify-items:start}
+  .lado.esq .ramo{justify-items:end;text-align:right}
+  .no-ramo{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:12px;padding:10px 14px;color:#fff;font:700 16px/1.1 'Titillium Web';background:var(--cor);box-shadow:0 10px 24px -14px var(--cor)}
+  .no-ramo .num{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.22);font:700 12px Manrope}
+  .no-ramo .seta{transition:transform .25s}
+  .ramo.fechado .no-ramo .seta{transform:rotate(-90deg)}
+  .folhas{display:flex;flex-wrap:wrap;gap:7px}
+  .lado.esq .folhas{justify-content:flex-end}
+  .ramo.fechado .folhas{display:none}
+  .folha{border:1.5px solid color-mix(in srgb,var(--cor) 35%,var(--linha));background:var(--ficha);border-radius:999px;padding:6px 12px;font-weight:600;font-size:13.5px;transition:transform .15s,background .15s,border-color .15s}
+  .folha:hover{transform:translateY(-1px);border-color:var(--cor)}
+  .folha[aria-pressed=true]{background:var(--cor);border-color:var(--cor);color:#fff}
+  .folha.vista:not([aria-pressed=true])::after{content:" ✓";color:var(--cor)}
+  .detalhe{margin-top:26px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;border-left:6px solid var(--cor,var(--azul))}
+  .detalhe .icone{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--cor,var(--azul)) 14%,transparent);color:var(--cor,var(--azul));font:700 22px 'Titillium Web'}
+  .detalhe h2{font-size:22px}
+  .detalhe .onde{display:inline-block;margin:6px 0 8px;font-size:12.5px;font-weight:700;color:var(--suave);background:var(--papel);border:1px dashed var(--linha);border-radius:8px;padding:3px 8px}
+  .detalhe p{margin:0 0 8px}
+  .detalhe .dica{background:color-mix(in srgb,var(--ambar) 16%,transparent);border-radius:10px;padding:8px 12px;font-size:14px}
+  .contador{display:flex;align-items:center;gap:10px;min-width:220px}
+  .contador .progresso{flex:1}
+  @media (max-width:760px){
+    .mapa{grid-template-columns:1fr;gap:18px}
+    .centro{width:150px;justify-self:center;order:-1}
+    .lado{gap:18px}
+    .lado.esq{justify-items:stretch}
+    .lado.esq .ramo{justify-items:start;text-align:left}
+    .lado.esq .folhas{justify-content:flex-start}
+    .ramo{max-width:none}
+    svg.ligacoes{display:none}
+    .detalhe{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="cabeca">
+  <div><span class="etiqueta">Mapa mental</span><h1 style="margin-top:8px">O InterfaceSalão inteiro numa tela</h1>
+    <p>Toque em cada item para ver o que ele faz e onde fica no menu. Toque no nome de uma área para recolher ou abrir.</p></div>
+  <div class="contador"><span id="cont">0 de 0 vistos</span><div class="progresso"><i id="barra" style="width:0"></i></div></div>
+</div>
+<div class="mapa" id="mapa">
+  <svg class="ligacoes" id="lig" aria-hidden="true"></svg>
+  <div class="lado esq" id="esq"></div>
+  <div class="centro"><div><b>Interface<br>Salão</b><small>da agenda cheia<br>ao caixa fechado</small></div></div>
+  <div class="lado dir" id="dir"></div>
+</div>
+<section class="ficha detalhe" id="detalhe" aria-live="polite">
+  <div class="icone">?</div>
+  <div><h2>Escolha um item do mapa</h2><p>Cada item mostra para que serve, onde fica no sistema e uma dica de quem usa no dia a dia.</p></div>
+</section>
+<script>
+const RAMOS = [
+  { nome: 'Configurações iniciais', cor: '#7b5cff', lado: 'esq', itens: [
+    ['Identificação', 'Administração › Configurações › Identificação', 'Nome do salão, razão social, CNPJ e o endereço da página do salão. São os dados que aparecem para as clientes e nos recibos.', 'Faça isso no primeiro dia: o resto do sistema usa esses dados.'],
+    ['Contato e endereço', 'Configurações › Contato e endereço', 'Telefone, WhatsApp, e-mail e endereço com CEP. Aparecem na página do salão e nas mensagens.', 'Use o WhatsApp que a recepção atende.'],
+    ['Agenda', 'Configurações › Agenda', 'Horário de funcionamento, intervalo entre os horários e a mensagem de confirmação que vai para a cliente.', 'Intervalo de 15 minutos encaixa bem serviços curtos e longos.'],
+    ['Identidade visual', 'Configurações › Identidade visual', 'Logo e cores do salão. Com o plano que inclui marca própria, o sistema e a página ficam com a cara do salão.', 'Prefira a logo com fundo transparente (PNG).'],
+    ['Página do salão', 'Administração › Página do salão', 'O link para divulgar, as regras do agendamento on-line (antecedência, aprovação, cancelamento) e o que as clientes veem.', 'Coloque o link na bio do Instagram e no WhatsApp Business.'],
+    ['Usuários e perfis', 'Administração › Usuários', 'Convide a equipe por e-mail. O perfil define o que cada um vê: administrador, recepção, profissional ou financeiro.', 'Cada pessoa com o próprio login: a auditoria mostra quem fez cada coisa.'],
+    ['Segurança', 'Configurações › Segurança', 'Tempo de desconexão por inatividade, para ninguém usar o login de outra pessoa.', 'No balcão, 15 a 30 minutos funciona bem.']
+  ]},
+  { nome: 'Cadastros', cor: '#0f9d7a', lado: 'esq', itens: [
+    ['Serviços e preços', 'Cadastros › Serviços', 'Nome, categoria, duração e preço. A duração define o tamanho do horário na agenda e os horários livres na página.', 'Use “a partir de” quando o valor depende do cabelo.'],
+    ['Profissionais', 'Cadastros › Profissionais', 'Especialidades, comissão (serviços e produtos) ou aluguel de cadeira, cor na agenda, expediente e se aparece na página.', 'Quem paga aluguel de cadeira tem o valor descontado da comissão do mês.'],
+    ['Especialidades e categorias', 'Cadastros › Especialidades / Categorias', 'Organizam os serviços e dizem quem faz o quê. A página mostra só quem atende cada serviço.', 'Categorias curtas: Cabelo, Unhas, Estética, Barbearia.'],
+    ['Produtos e estoque', 'Financeiro › Produtos', 'Produtos para venda ou para uso no salão, com preço e estoque. Cada venda baixa o estoque sozinha.', 'O aviso “Repor” aparece quando o estoque está baixo.'],
+    ['Clientes', 'Atendimento › Clientes', 'Nome, celular (WhatsApp), nascimento, foto, preferências e todo o histórico de horários e gastos.', 'A cliente pode colocar a própria foto pela página do salão.']
+  ]},
+  { nome: 'Lançamentos', cor: '#2a43ff', lado: 'dir', itens: [
+    ['Agenda', 'Atendimento › Agenda', 'Dia, semana ou mês, por profissional. Cada horário passa por agendado, confirmado, chegou, em atendimento e concluído.', 'No celular, o botão redondo Agendar marca um horário de qualquer tela.'],
+    ['Pedidos da página', 'Início › Precisa de você', 'Quando o salão aprova os pedidos, eles chegam no Início para aprovar ou recusar com um toque.', 'Aprovou: a mensagem de confirmação já vem pronta para o WhatsApp.'],
+    ['Lembretes', 'Atendimento › Lembretes', 'Horários de amanhã para confirmar, aniversariantes e clientes sumidas. Cada botão abre o WhatsApp com a mensagem pronta.', 'Confirme na véspera: reduz as faltas.'],
+    ['Receber atendimento', 'Agenda › Receber pagamento', 'O atendimento concluído vira venda com o valor certo. Pix, dinheiro, débito ou crédito, e dá para dividir.', 'Adicione o produto que a cliente levou na mesma venda.'],
+    ['Venda no caixa', 'Caixa › Venda', 'Venda de produto ou serviço sem horário marcado.', 'No celular, é o botão redondo da tela do Caixa.'],
+    ['Despesas', 'Financeiro › Despesas', 'Contas do salão com categoria, vencimento, parcelas e se já está paga. As fixas ficam no Financeiro.', 'Lance as fixas uma vez: o sistema repete todo mês.'],
+    ['Sangria e suprimento', 'Caixa do dia', 'Dinheiro que sai da gaveta (sangria) ou entra para troco (suprimento).', 'Registre na hora: no fechamento, a conta da gaveta bate.']
+  ]},
+  { nome: 'Relatórios e conferências', cor: '#e8590c', lado: 'dir', itens: [
+    ['Caixa do dia', 'Financeiro › Caixa', 'O que foi vendido hoje, por forma, e o dinheiro esperado na gaveta. Abre e fecha o caixa.', 'No fechamento, informe o dinheiro contado: o sistema mostra se sobrou ou faltou.'],
+    ['Financeiro', 'Financeiro › Financeiro', 'O resultado do mês (vendas menos taxas, comissões e despesas), o cartão a receber e as contas a pagar.', 'Configure as taxas da maquininha para o resultado ficar real.'],
+    ['Comissões', 'Financeiro › Comissões', 'Calculadas sobre as vendas concluídas, com o aluguel de cadeira descontado. Registre o pagamento de cada profissional.', 'A profissional vê só a comissão dela.'],
+    ['Relatórios', 'Financeiro › Relatórios', 'Faturamento do período, faltas, agendados pela página, formas de pagamento e desempenho por profissional.', 'Baixe a planilha do período para o contador.'],
+    ['Auditoria', 'Administração › Auditoria', 'Quem fez o quê e quando: alterações, cancelamentos e exclusões, com o antes e o depois.', 'Confira quando algo “sumiu”: a auditoria mostra quem mexeu.']
+  ]}
+];
+const vistos = new Set(JSON.parse(localStorage.getItem('is-mapa-vistos') || '[]'));
+const total = RAMOS.reduce((s, r) => s + r.itens.length, 0);
+const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+RAMOS.forEach((r, ri) => {
+  const ramo = el(`<div class="ramo" style="--cor:${r.cor}" data-ramo="${ri}">
+    <button class="no-ramo" aria-expanded="true"><span class="num">${ri + 1}</span>${r.nome}<span class="seta">▾</span></button>
+    <div class="folhas">${r.itens.map((it, ii) => `<button class="folha ${vistos.has(ri + '-' + ii) ? 'vista' : ''}" data-folha="${ri}-${ii}" aria-pressed="false">${it[0]}</button>`).join('')}</div></div>`);
+  document.getElementById(r.lado).appendChild(ramo);
+});
+const atualizarConta = () => { document.getElementById('cont').textContent = `${vistos.size} de ${total} vistos`; document.getElementById('barra').style.width = (vistos.size / total * 100) + '%'; };
+function ligar() {
+  const svg = document.getElementById('lig'), m = document.getElementById('mapa').getBoundingClientRect();
+  const c = document.querySelector('.centro').getBoundingClientRect();
+  const cx = c.left + c.width / 2 - m.left, cy = c.top + c.height / 2 - m.top;
+  svg.innerHTML = [...document.querySelectorAll('.ramo')].map((ra) => {
+    const b = ra.querySelector('.no-ramo').getBoundingClientRect(), esq = ra.closest('.esq');
+    const x = (esq ? b.right : b.left) - m.left, y = b.top + b.height / 2 - m.top;
+    const sx = esq ? cx - c.width / 2 : cx + c.width / 2, mx = (sx + x) / 2;
+    return `<path d="M${sx},${cy} C${mx},${cy} ${mx},${y} ${x},${y}" stroke="${ra.style.getPropertyValue('--cor')}"/>`;
+  }).join('');
+}
+document.getElementById('mapa').addEventListener('click', (e) => {
+  const nr = e.target.closest('.no-ramo');
+  if (nr) { const ra = nr.parentElement; ra.classList.toggle('fechado'); nr.setAttribute('aria-expanded', !ra.classList.contains('fechado')); ligar(); return; }
+  const f = e.target.closest('.folha'); if (!f) return;
+  const [ri, ii] = f.dataset.folha.split('-').map(Number), r = RAMOS[ri], it = r.itens[ii];
+  document.querySelectorAll('.folha[aria-pressed=true]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+  f.setAttribute('aria-pressed', 'true'); f.classList.add('vista');
+  vistos.add(f.dataset.folha); try { localStorage.setItem('is-mapa-vistos', JSON.stringify([...vistos])); } catch (err) {}
+  atualizarConta();
+  const d = document.getElementById('detalhe'); d.style.setProperty('--cor', r.cor);
+  d.innerHTML = `<div class="icone">${ri + 1}</div><div><span class="etiqueta" style="background:${r.cor};color:#fff">${r.nome}</span>
+    <h2 style="margin-top:8px">${it[0]}</h2><span class="onde">Onde fica: ${it[1]}</span><p>${it[2]}</p><div class="dica"><b>Dica de salão:</b> ${it[3]}</div></div>`;
+  d.style.animation = 'none'; d.offsetHeight; d.style.animation = 'surge .35s ease-out';
+  if (innerWidth <= 760) d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+atualizarConta(); ligar(); addEventListener('resize', ligar); document.fonts && document.fonts.ready.then(ligar);
+</script>
+</body>
+</html>

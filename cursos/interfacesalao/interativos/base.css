@@ -1,0 +1,49 @@
+/* Base dos interativos do curso InterfaceOficina.
+   A linguagem visual é a da ficha de oficina: papel claro, tinta azul-marinho, etiquetas âmbar e carimbos. */
+@import url('https://fonts.googleapis.com/css2?family=Titillium+Web:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{
+  color-scheme:light dark;
+  --papel:light-dark(#f6f7fb,#11141c);
+  --ficha:light-dark(#ffffff,#1a1f2b);
+  --tinta:light-dark(#141a3a,#e8ebf7);
+  --suave:light-dark(#5a6283,#a3abc9);
+  --linha:light-dark(#dde1ee,#2c3346);
+  --azul:#2a43ff; --marinho:#14239e; --noite:#0b1660;
+  --ambar:#ffb020; --ambar-escuro:#9a6400;
+  --ok:#0c9c62; --ok-fundo:light-dark(#e2f5ec,#0f3328);
+  --erro:#d23a3a; --erro-fundo:light-dark(#fbe6e6,#3d1418);
+  --raio:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--papel);color:var(--tinta);font:15px/1.55 Manrope,system-ui,sans-serif;padding:18px}
+h1,h2,h3,.titulo{font-family:'Titillium Web',Manrope,sans-serif;letter-spacing:-.01em;line-height:1.1;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
+
+/* Etiqueta âmbar (o "número da OS") e carimbo */
+.etiqueta{display:inline-flex;align-items:center;gap:6px;background:var(--ambar);color:#3a2600;font:700 11px/1 Manrope,system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;padding:6px 10px;border-radius:999px}
+.carimbo{display:inline-block;border:3px solid currentColor;border-radius:8px;padding:4px 12px;font:700 14px/1 'Titillium Web';letter-spacing:.12em;text-transform:uppercase;transform:rotate(-6deg);opacity:.9}
+.carimbo.ok{color:var(--ok)} .carimbo.erro{color:var(--erro)}
+
+.ficha{background:var(--ficha);border:1px solid var(--linha);border-radius:var(--raio);padding:18px;box-shadow:0 1px 0 rgba(20,26,58,.04),0 10px 30px -18px rgba(20,26,58,.35)}
+.cabeca{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.cabeca h1{font-size:clamp(22px,4vw,30px)}
+.cabeca p{margin:6px 0 0;color:var(--suave);max-width:60ch}
+
+.botao{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:11px 18px;font-weight:700;background:var(--azul);color:#fff;min-height:44px}
+.botao:hover{background:var(--marinho)}
+.botao.sec{background:transparent;color:var(--tinta);border:1.5px solid var(--linha)}
+.botao.sec:hover{border-color:var(--azul);color:var(--azul)}
+.botao:disabled{opacity:.45;cursor:not-allowed}
+
+.progresso{height:8px;border-radius:999px;background:var(--linha);overflow:hidden}
+.progresso i{display:block;height:100%;background:linear-gradient(90deg,var(--azul),var(--ambar));border-radius:inherit;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+
+.retorno{border-radius:12px;padding:12px 14px;margin-top:12px;font-weight:600;animation:surge .35s ease-out}
+.retorno.ok{background:var(--ok-fundo);color:var(--ok)}
+.retorno.erro{background:var(--erro-fundo);color:var(--erro)}
+@keyframes surge{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes pulso{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
