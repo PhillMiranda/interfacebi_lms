@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desafio: feche o caixa</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .passos{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  .passos span{font-size:12.5px;font-weight:800;padding:6px 12px;border-radius:999px;background:var(--ficha);border:1px solid var(--linha);color:var(--suave)}
+  .passos span.atual{background:var(--azul);border-color:var(--azul);color:#fff}
+  .passos span.feito{background:var(--ok-fundo);border-color:var(--ok);color:var(--ok)}
+  .mov{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:11px 12px;border:2px solid var(--linha);border-radius:12px;margin-bottom:8px;background:var(--ficha);cursor:pointer;transition:border-color .15s,background .15s}
+  .mov .hora{font:700 13px 'Titillium Web';color:var(--suave)}
+  .mov b{display:block} .mov small{color:var(--suave);font-weight:600}
+  .mov .valor{font:700 17px 'Titillium Web';white-space:nowrap}
+  .mov .valor.sai{color:var(--erro)}
+  .mov[aria-pressed=true]{border-color:var(--azul);background:color-mix(in srgb,var(--azul) 8%,var(--ficha))}
+  .mov[aria-pressed=true] .hora::after{content:" · gaveta";color:var(--azul)}
+  .mov.certo{border-color:var(--ok)!important} .mov.errado{border-color:var(--erro)!important;background:var(--erro-fundo)}
+  .campo{display:flex;align-items:center;gap:10px;border:2px solid var(--linha);border-radius:12px;padding:6px 14px;background:var(--ficha);max-width:300px}
+  .campo span{font:700 20px 'Titillium Web';color:var(--suave)}
+  .campo input{border:0;outline:0;background:transparent;font:700 28px 'Titillium Web';width:100%;color:var(--tinta)}
+  .cascata{display:grid;gap:6px;margin-top:16px}
+  .degrau{display:grid;grid-template-columns:150px 1fr 96px;gap:10px;align-items:center;font-size:13.5px;font-weight:700}
+  .degrau .trilho{height:26px;position:relative;background:var(--papel);border-radius:6px}
+  .degrau .trilho i{position:absolute;top:0;bottom:0;border-radius:6px;width:0;transition:width .6s cubic-bezier(.2,.8,.2,1),left .6s}
+  .degrau .v{text-align:right;font-family:'Titillium Web'}
+  @media (max-width:560px){.degrau{grid-template-columns:96px 1fr 76px;font-size:12px}}
+</style>
+</head>
+<body>
+<div class="cabeca">
+  <div><span class="etiqueta">Desafio · Caixa do dia</span><h1 style="margin-top:8px">Feche o caixa da terça-feira</h1>
+    <p>Você cuida do caixa do salão. Descubra quanto dinheiro deveria estar na gaveta e confira com o que foi contado.</p></div>
+</div>
+<div class="passos" id="passos"><span>1. O que mexe na gaveta</span><span>2. Quanto deveria ter</span><span>3. Fechar o caixa</span></div>
+<section class="ficha" id="palco"></section>
+<script>
+// [hora, descrição, detalhe, valor (negativo = sai), mexe na gaveta?]
+const MOVS = [
+  ['08:02', 'Abertura do caixa', 'Troco deixado na gaveta', 100, true],
+  ['09:40', 'Venda 18 · Pix', 'Escova da Camila', 90, false],
+  ['10:15', 'Venda 19 · Dinheiro', 'Esmalte vendido no balcão', 45, true],
+  ['11:30', 'Venda 20 · Cartão de crédito', 'Coloração, em 3x', 640, false],
+  ['13:05', 'Sangria', 'Compra de café e copos', -50, true],
+  ['14:20', 'Venda 21 · Dinheiro + Pix', 'R$ 230 em dinheiro (o resto no Pix)', 230, true],
+  ['15:10', 'Venda 22 · Débito', 'Manicure e pedicure', 85, false],
+  ['16:45', 'Suprimento', 'Troco trazido do banco', 50, true]
+];
+const moeda = (v) => Math.abs(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const esperado = MOVS.filter((m) => m[4]).reduce((s, m) => s + m[3], 0);   // 375
+const CONTADO = 355;
+let passo = 0;
+const palco = document.getElementById('palco');
+function marcarPassos() { document.querySelectorAll('#passos span').forEach((s, k) => s.className = k < passo ? 'feito' : k === passo ? 'atual' : ''); }
+
+function passo1() {
+  passo = 0; marcarPassos();
+  palco.innerHTML = `<h2 style="font-size:20px">Toque nos movimentos que mexem no dinheiro da gaveta</h2>
+    <p style="color:var(--suave);margin:4px 0 14px">Pix, débito e crédito não passam pela gaveta. Pense no dinheiro vivo.</p>
+    ${MOVS.map((m, k) => `<div class="mov" role="button" tabindex="0" aria-pressed="false" data-k="${k}"><span class="hora">${m[0]}</span><div><b>${m[1]}</b><small>${m[2]}</small></div><span class="valor ${m[3] < 0 ? 'sai' : ''}">${m[3] < 0 ? '−' : '+'} ${moeda(m[3])}</span></div>`).join('')}
+    <div id="ret"></div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="botao" id="conferir1">Conferir</button></div>`;
+}
+function passo2() {
+  passo = 1; marcarPassos();
+  palco.innerHTML = `<h2 style="font-size:20px">Quanto deveria ter na gaveta às 18h?</h2>
+    <p style="color:var(--suave);margin:4px 0 14px">Some o que entrou em dinheiro e tire o que saiu.</p>
+    <div class="campo"><span>R$</span><input id="valor" inputmode="decimal" placeholder="0,00" aria-label="Valor esperado na gaveta"></div>
+    <div id="ret"></div><div id="cascata"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="botao" id="conferir2">Conferir</button></div>`;
+  document.getElementById('valor').focus();
+}
+function cascata(alvo) {
+  const linhas = MOVS.filter((m) => m[4]); let acum = 0; const max = 400;
+  alvo.innerHTML = `<div class="cascata">${linhas.map((m) => { const ini = acum; acum += m[3]; const l = Math.min(ini, acum), w = Math.abs(m[3]);
+    return `<div class="degrau"><span>${m[1].replace(' · Dinheiro + Pix', ' (dinheiro)').replace(' · Dinheiro', '')}</span><div class="trilho"><i data-l="${l / max * 100}" data-w="${w / max * 100}" style="background:${m[3] < 0 ? 'var(--erro)' : 'var(--azul)'}"></i></div><span class="v">${m[3] < 0 ? '−' : '+'} ${moeda(m[3])}</span></div>`; }).join('')}
+    <div class="degrau"><span>Esperado</span><div class="trilho"><i data-l="0" data-w="${acum / max * 100}" style="background:var(--ok)"></i></div><span class="v">${moeda(acum)}</span></div></div>`;
+  requestAnimationFrame(() => alvo.querySelectorAll('.trilho i').forEach((i, k) => setTimeout(() => { i.style.left = i.dataset.l + '%'; i.style.width = i.dataset.w + '%'; }, k * 120)));
+}
+function passo3() {
+  passo = 2; marcarPassos();
+  palco.innerHTML = `<h2 style="font-size:20px">Hora de fechar</h2>
+    <p style="margin:4px 0 14px">O sistema espera <b>${moeda(esperado)}</b>. O financeiro contou as notas e moedas da gaveta: <b>${moeda(CONTADO)}</b>.</p>
+    <p style="font-weight:700;margin:0 0 10px">O que o Fechar caixa vai mostrar?</p>
+    <div style="display:grid;gap:9px">
+      ${[['Sobra de R$ 20,00', false, 'Contado menor que o esperado é falta, não sobra.'], ['Falta de R$ 20,00', true, ''], ['Está certo, o Pix compensa', false, 'Pix não entra na gaveta. A conta da gaveta é só do dinheiro.']]
+        .map((o, k) => `<button class="botao sec" style="justify-content:flex-start" data-o="${k}" data-ok="${o[1]}" data-porque="${o[2]}">${o[0]}</button>`).join('')}
+    </div><div id="ret"></div>`;
+}
+function final() {
+  passo = 3; marcarPassos();
+  palco.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+      <div><span class="etiqueta">Caixa fechado</span><h2 style="font-size:24px;margin:10px 0 4px">Falta de R$ 20,00 registrada</h2>
+      <p style="color:var(--suave);margin:0">Esperado ${moeda(esperado)} · contado ${moeda(CONTADO)}</p></div><span class="carimbo erro">−R$ 20</span></div>
+    <div class="dica" style="margin-top:16px;background:color-mix(in srgb,var(--ambar) 16%,transparent);border-radius:12px;padding:12px 14px">
+      <b>E agora?</b> Escreva na observação do fechamento o que pode ter acontecido (troco errado, sangria sem registro). Uma falta que se repete é sinal para olhar a Auditoria e combinar que toda retirada vira sangria na hora.</div>
+    <button class="botao sec" id="denovo" style="margin-top:16px">Refazer o desafio</button>`;
+}
+palco.addEventListener('click', (e) => {
+  const m = e.target.closest('.mov');
+  if (m && passo === 0) { m.setAttribute('aria-pressed', m.getAttribute('aria-pressed') !== 'true'); m.classList.remove('certo', 'errado'); return; }
+  if (e.target.id === 'conferir1') {
+    let erros = 0;
+    palco.querySelectorAll('.mov').forEach((el) => { const deve = MOVS[el.dataset.k][4], marcou = el.getAttribute('aria-pressed') === 'true'; el.classList.toggle('errado', deve !== marcou); el.classList.toggle('certo', deve && marcou); if (deve !== marcou) erros++; });
+    document.getElementById('ret').innerHTML = erros ? `<div class="retorno erro">${erros} movimento(s) fora do lugar. Os destacados em vermelho: reveja se o dinheiro passou ou não pela gaveta.</div>`
+      : `<div class="retorno ok">Perfeito: abertura, venda em dinheiro, a parte em dinheiro da venda 21, sangria e suprimento.</div>`;
+    if (!erros) { e.target.textContent = 'Continuar →'; e.target.id = 'ir2'; }
+    return;
+  }
+  if (e.target.id === 'ir2') return passo2();
+  if (e.target.id === 'conferir2') {
+    const v = Number(String(document.getElementById('valor').value).replace(/\./g, '').replace(',', '.'));
+    const ok = Math.abs(v - esperado) < 0.01;
+    document.getElementById('ret').innerHTML = ok ? `<div class="retorno ok">Isso! ${moeda(esperado)}. Veja como o valor foi se formando:</div>`
+      : `<div class="retorno erro">Ainda não. Dica: 100 + 45 − 50 + 230 + 50.</div>`;
+    if (ok) { cascata(document.getElementById('cascata')); e.target.textContent = 'Fechar o caixa →'; e.target.id = 'ir3'; }
+    return;
+  }
+  if (e.target.id === 'ir3') return passo3();
+  const o = e.target.closest('[data-o]');
+  if (o) { if (o.dataset.ok === 'true') final(); else { o.disabled = true; document.getElementById('ret').innerHTML = `<div class="retorno erro">${o.dataset.porque}</div>`; } return; }
+  if (e.target.id === 'denovo') passo1();
+});
+palco.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('mov')) { e.preventDefault(); e.target.click(); } });
+passo1();
+</script>
+</body>
+</html>
